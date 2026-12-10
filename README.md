@@ -21,7 +21,9 @@ Escaneie o QR Code com o app **Expo Go** (Android/iOS). Sem o `.env.local` o app
    EXPO_PUBLIC_SUPABASE_ANON_KEY=...
    ```
    ⚠️ Nunca use a `service_role` no app: tudo que começa com `EXPO_PUBLIC_` vai dentro do aplicativo.
-3. Crie as tabelas rodando `supabase/migrations/20261210000000_fundacao_gamificacao.sql` no **SQL Editor** do Supabase (ou `npx supabase db push` com a CLI vinculada ao projeto).
+3. Crie as tabelas rodando, **nesta ordem**, os arquivos de `supabase/migrations/` no **SQL Editor** do Supabase (ou `npx supabase db push` com a CLI vinculada ao projeto):
+   1. `20261210000000_fundacao_gamificacao.sql`
+   2. `20261210010000_home_jornada.sql`
 4. Em **Authentication → Providers → Email**, deixe o login por e-mail ativo. Para testar rápido, dá para desligar "Confirm email".
 
 ## Estrutura
@@ -31,10 +33,13 @@ src/
   app/                 rotas (Expo Router)
     (auth)/            boas-vindas e login/cadastro
     (tabs)/            Início, Carreira, Vagas, Formação, Mentor IA
-    conquista.tsx      celebração de conquista (medalha + confete)
+    onboarding.tsx     onboarding essencial (F01)
+    objetivo.tsx       objetivo de carreira
+    diario/            novo registro e histórico do diário (F05)
+    carteira.tsx       carteira de conquistas
   components/          botões de jogo, barra de XP, partículas, confete, medalha...
-  game/                níveis de jornada e dados de demonstração
-  lib/                 cliente Supabase e sessão
+  game/                níveis, catálogo de conquistas, tipos de diário
+  lib/                 cliente Supabase, sessão, backend (Supabase ou demo) e estado do jogo
   theme/               cores, fontes e espaçamentos da marca
 supabase/migrations/   banco: perfis, regras de XP, conquistas, RLS
 ```

@@ -6,12 +6,13 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-na
 type Props = Omit<PressableProps, 'style' | 'children'> & {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
+  /** Vibra levemente quando o toque vira uma seleção (onPress), nunca só por encostar. */
   haptic?: boolean;
   scaleTo?: number;
 };
 
 /** Botão que "afunda" ao toque, com vibração leve — a base do feeling de jogo. */
-export function PressableScale({ children, style, haptic = true, scaleTo = 0.94, onPressIn, onPressOut, ...rest }: Props) {
+export function PressableScale({ children, style, haptic = false, scaleTo = 0.96, onPress, onPressIn, onPressOut, ...rest }: Props) {
   const scale = useSharedValue(1);
   const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
@@ -20,8 +21,11 @@ export function PressableScale({ children, style, haptic = true, scaleTo = 0.94,
       {...rest}
       onPressIn={(e) => {
         scale.set(withSpring(scaleTo, { damping: 15, stiffness: 400 }));
-        if (haptic && Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         onPressIn?.(e);
+      }}
+      onPress={(e) => {
+        if (haptic && Platform.OS !== 'web') Haptics.selectionAsync();
+        onPress?.(e);
       }}
       onPressOut={(e) => {
         scale.set(withSpring(1, { damping: 8, stiffness: 300 }));

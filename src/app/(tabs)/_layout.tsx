@@ -1,5 +1,5 @@
 import { Tabs } from 'expo-router';
-import { Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TabIcon } from '@/components/TabIcon';
 import { colors, fonts } from '@/theme';
@@ -13,6 +13,8 @@ const TABS = [
 ] as const;
 
 export default function TabsLayout() {
+  // Respeita a barra de navegação do Android (botões ou gestos) e o indicador do iPhone.
+  const insets = useSafeAreaInsets();
   return (
     <Tabs
       screenOptions={{
@@ -23,8 +25,9 @@ export default function TabsLayout() {
         tabBarStyle: {
           backgroundColor: colors.white,
           borderTopWidth: 0,
-          height: Platform.OS === 'ios' ? 88 : 68,
+          height: 64 + insets.bottom,
           paddingTop: 8,
+          paddingBottom: insets.bottom + 6,
           shadowColor: colors.deepOcean,
           shadowOpacity: 0.1,
           shadowRadius: 12,

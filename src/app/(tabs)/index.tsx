@@ -1,12 +1,12 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect } from 'react';
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   FadeIn,
+  FadeInDown,
   FadeInRight,
   useAnimatedStyle,
   useReducedMotion,
@@ -18,53 +18,90 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FloatingParticles } from '@/components/FloatingParticles';
-import { MissionCard } from '@/components/MissionCard';
+import { JourneyMap, type JourneyStep } from '@/components/JourneyMap';
+import { MissionCard, type Mission } from '@/components/MissionCard';
 import { PressableScale } from '@/components/PressableScale';
+import { RadarCard } from '@/components/RadarCard';
 import { XPBar } from '@/components/XPBar';
-import { DEMO_BADGES, DEMO_MISSIONS, type Mission } from '@/game/demo';
+import { XpGain } from '@/components/XpGain';
+import { ACHIEVEMENTS } from '@/game/catalog';
+import { useGame } from '@/lib/game';
 import { useSession } from '@/lib/session';
 import { colors, fonts, nightGradient, radius, shadow } from '@/theme';
 
+const HORIZON: Record<string, string> = { '6_meses': 'em 6 meses', '1_ano': 'em 1 ano', '2_anos': 'em 2 anos', '5_anos': 'em 5 anos' };
+
 export default function Inicio() {
   const insets = useSafeAreaInsets();
-  const { progress, demo, addDemoXp, signOut } = useSession();
-  const [missions, setMissions] = useState<Mission[]>(DEMO_MISSIONS);
-  const [notice, setNotice] = useState<string | null>(null);
+  const { demo, signOut } = useSession();
+  const { dashboard, loading, error, reload, lastGain, radarAction } = useGame();
 
-  const complete = (m: Mission) => {
-    if (!demo) {
-      // No modo real o XP só é concedido pelo backend quando a ação acontece de verdade.
-      setNotice('Esta missão abre na próxima versão. O XP será concedido pelo servidor.');
-      return;
-    }
-    if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setMissions((ms) => ms.map((x) => (x.id === m.id ? { ...x, done: true } : x)));
-    addDemoXp(m.xp);
-    setTimeout(() => router.push({ pathname: '/conquista', params: { titulo: m.title, xp: String(m.xp), icone: m.icon } }), 900);
-  };
+  if (loading && !dashboard) {
+    return (
+      <View style={[styles.center, { backgroundColor: colors.deepOcean }]}>
+        <ActivityIndicator color={colors.growth} size="large" />
+      </View>
+    );
+  }
 
-  const first = progress.displayName.split(' ')[0];
+  const d = dashboard;
+  const profile = d?.profile;
+  const first = (profile?.displayName ?? 'Explorador(a)').split(' ')[0];
+  const go = (href: Href) => () => router.push(href);
+
+  const onboarded = Boolean(profile?.onboarded);
+  const hasGoal = Boolean(d?.goal);
+  const journalCount = d?.journalCount ?? 0;
+  const reads = d?.readsCount ?? 0;
+
+  const steps: JourneyStep[] = [
+    { id: 'perfil', label: 'Primeiro passo', icon: 'shoe-print', done: onboarded, onPress: onboarded ? undefined : go('/onboarding') },
+    { id: 'norte', label: 'Norte definido', icon: 'compass', done: hasGoal, onPress: go('/objetivo') },
+    { id: 'diario', label: 'Primeiro capítulo', icon: 'notebook-edit', done: journalCount > 0, onPress: go('/diario/novo') },
+    { id: 'leitura', label: `Mente curiosa (${Math.min(reads, 5)}/5)`, icon: 'book-open-variant', done: reads >= 5 },
+    { id: 'swot', label: 'Eu me conheço', icon: 'head-lightbulb', done: false, soon: true },
+    { id: 'entrevista', label: 'Pronto para a conversa', icon: 'microphone', done: false, soon: true },
+  ];
+  const next = steps.find((s) => !s.done && !s.soon);
+
+  const missions: Mission[] = [
+    { id: 'onb', title: 'O primeiro passo', description: 'Conte quem você é e o que busca', xp: 100, icon: 'flag-checkered', color: colors.growth, done: onboarded, onPress: go('/onboarding') },
+    { id: 'goal', title: 'Norte definido', description: 'Defina seu objetivo de carreira', xp: 50, icon: 'target', color: colors.goldDark, done: hasGoal, onPress: go('/objetivo') },
+    { id: 'diary', title: 'Registro do dia', description: 'Registre uma conquista, desafio ou aprendizado', xp: 20, icon: 'notebook-edit', color: '#3B82F6', onPress: go('/diario/novo') },
+    { id: 'radar', title: 'Leitura do Radar', description: 'Leia e confirme uma novidade relevante', xp: 5, icon: 'radar', color: colors.purple, done: (d?.radar ?? []).length > 0 && (d?.radar ?? []).every((r) => r.read) },
+    { id: 'swot', title: 'Eu me conheço', description: 'Diagnóstico SWOT pessoal', xp: 60, icon: 'compass-rose', color: '#EC4899', soon: true },
+  ].sort((a, b) => Number(Boolean(a.done)) - Number(Boolean(b.done)));
+
+  const unlocked = ACHIEVEMENTS.filter((a) => d?.unlockedCodes.includes(a.code));
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.soft }}>
       <StatusBar style="light" />
-      <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: 32 }}
+        refreshControl={<RefreshControl refreshing={false} onRefresh={reload} tintColor={colors.growth} />}
+      >
         <LinearGradient colors={nightGradient} style={[styles.hero, { paddingTop: insets.top + 16 }]}>
-          <FloatingParticles count={12} height={260} />
+          <FloatingParticles count={12} height={280} />
           <View style={styles.topRow}>
             <View style={{ flex: 1, marginRight: 8 }}>
-              <Text style={styles.hello} numberOfLines={1}>Olá, {first}! 👋</Text>
-              <Text style={styles.helloSub}>Pronto para a missão de hoje?</Text>
+              <Text style={styles.hello} numberOfLines={1}>
+                Olá, {first}! 👋
+              </Text>
+              <Text style={styles.helloSub} numberOfLines={1}>
+                {profile?.jobTitle ? `${profile.jobTitle}${profile.area ? ` · ${profile.area}` : ''}` : 'Pronto para a missão de hoje?'}
+              </Text>
             </View>
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-              <StreakChip days={progress.streakDays} />
-              <PressableScale onPress={signOut} accessibilityLabel="Sair" style={styles.avatar}>
+              <StreakChip days={profile?.streakDays ?? 0} />
+              <PressableScale haptic onPress={signOut} accessibilityLabel="Sair" style={styles.avatar}>
                 <MaterialCommunityIcons name="logout" size={20} color={colors.white} />
               </PressableScale>
             </View>
           </View>
           <View style={styles.xpCard}>
-            <XPBar xp={progress.xp} dark />
+            <XPBar xp={profile?.xp ?? 0} dark />
+            <XpGain gain={lastGain} />
           </View>
         </LinearGradient>
 
@@ -75,63 +112,141 @@ export default function Inicio() {
               <Text style={styles.demoText}>Modo demonstração: o progresso não é salvo.</Text>
             </Animated.View>
           )}
-
-          <PressableScale style={styles.quick} onPress={() => setNotice('Diário de carreira chega na próxima versão ✍️')}>
-            <LinearGradient colors={[colors.growthLight, colors.growthDark]} style={styles.quickIcon}>
-              <MaterialCommunityIcons name="microphone" size={26} color={colors.white} />
-            </LinearGradient>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.quickTitle}>Registrar no diário</Text>
-              <Text style={styles.quickText}>Conte uma conquista por voz ou texto</Text>
-            </View>
-            <MaterialCommunityIcons name="chevron-right" size={26} color={colors.deepOcean} />
-          </PressableScale>
-
-          {notice && (
-            <Animated.Text entering={FadeIn} style={styles.notice} onPress={() => setNotice(null)}>
-              {notice}
-            </Animated.Text>
+          {error && (
+            <PressableScale onPress={reload} style={styles.error}>
+              <MaterialCommunityIcons name="alert-circle-outline" size={20} color={colors.danger} />
+              <Text style={styles.errorText}>{error} Toque para tentar de novo.</Text>
+            </PressableScale>
           )}
 
-          <SectionTitle icon="sword-cross" title="Missões do dia" />
+          {!onboarded && d && <StartCard onPress={go('/onboarding')} />}
+
+          <SectionTitle icon="map-legend" title="Mapa da jornada" />
+          {next && (
+            <Text style={styles.nextHint}>
+              Próxima conquista: <Text style={{ fontFamily: fonts.headingBold, color: colors.deepOcean }}>{next.label}</Text>
+            </Text>
+          )}
+          <JourneyMap steps={steps} />
+
+          <SectionTitle icon="target" title="Meu objetivo" />
+          {d?.goal ? (
+            <PressableScale onPress={go('/objetivo')} style={styles.goal}>
+              <LinearGradient colors={['#FEF3C7', '#FDE68A']} style={styles.goalIcon}>
+                <MaterialCommunityIcons name="flag-variant" size={26} color={colors.goldDark} />
+              </LinearGradient>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.goalTitle}>{d.goal.title}</Text>
+                <Text style={styles.goalSub}>
+                  {[d.goal.targetRole, d.goal.horizon ? HORIZON[d.goal.horizon] : null].filter(Boolean).join(' · ') || 'Toque para editar'}
+                </Text>
+              </View>
+              <MaterialCommunityIcons name="pencil-outline" size={20} color={colors.muted} />
+            </PressableScale>
+          ) : (
+            <PressableScale haptic onPress={go('/objetivo')} style={[styles.goal, styles.dashed]}>
+              <MaterialCommunityIcons name="compass-outline" size={28} color={colors.deepOcean} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.goalTitle}>Defina seu norte</Text>
+                <Text style={styles.goalSub}>Aonde você quer chegar? Vale +50 XP</Text>
+              </View>
+              <MaterialCommunityIcons name="chevron-right" size={24} color={colors.deepOcean} />
+            </PressableScale>
+          )}
+
+          <SectionTitle icon="lightning-bolt" title="Ações rápidas" />
+          <View style={styles.grid}>
+            <QuickAction i={0} icon="microphone" label="Diário" sub="Voz ou texto" colors={[colors.growthLight, colors.growthDark]} onPress={go('/diario/novo')} />
+            <QuickAction i={1} icon="robot-happy" label="Mentor IA" sub="Tire dúvidas" colors={['#A78BFA', colors.purple]} onPress={go('/mentor')} />
+            <QuickAction i={2} icon="school" label="Formação" sub="Feche gaps" colors={['#60A5FA', '#2563EB']} onPress={go('/formacao')} />
+            <QuickAction i={3} icon="briefcase-variant" label="Vagas" sub="Oportunidades" colors={[colors.gold, colors.goldDark]} onPress={go('/oportunidades')} />
+          </View>
+          <PressableScale onPress={go('/diario')} style={styles.linkRow}>
+            <MaterialCommunityIcons name="history" size={18} color={colors.deepOcean} />
+            <Text style={styles.linkText}>Ver meu diário ({journalCount} registros)</Text>
+          </PressableScale>
+
+          <SectionTitle icon="sword-cross" title="Missões" />
           {missions.map((m, i) => (
-            <MissionCard key={m.id} mission={m} index={i} onComplete={complete} />
+            <MissionCard key={m.id} mission={m} index={i} />
           ))}
 
-          <SectionTitle icon="medal" title="Carteira de conquistas" />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingRight: 20 }}>
-            {DEMO_BADGES.map((b, i) => (
-              <Animated.View key={b.id} entering={FadeInRight.delay(80 * i).springify()}>
-                <PressableScale
-                  style={[styles.badge, !b.unlocked && { opacity: 0.55 }]}
-                  onPress={() =>
-                    b.unlocked
-                      ? router.push({ pathname: '/conquista', params: { titulo: b.name, xp: '0', icone: b.icon } })
-                      : setNotice(`"${b.name}" ainda está bloqueada. Complete missões para desbloquear!`)
-                  }
-                >
-                  <LinearGradient
-                    colors={b.unlocked ? ['#FDE68A', colors.gold] : ['#E5E7EB', '#D1D5DB']}
-                    style={styles.badgeCircle}
-                  >
-                    <MaterialCommunityIcons name={(b.unlocked ? b.icon : 'lock') as never} size={30} color={b.unlocked ? colors.deepOcean : '#6B7280'} />
-                  </LinearGradient>
-                  <Text style={styles.badgeName} numberOfLines={2}>
-                    {b.name}
-                  </Text>
-                </PressableScale>
-              </Animated.View>
-            ))}
-          </ScrollView>
-
           <SectionTitle icon="radar" title="Radar Impulsionar" />
-          <View style={styles.radar}>
-            <MaterialCommunityIcons name="newspaper-variant-multiple" size={28} color={colors.deepOcean} />
-            <Text style={styles.radarText}>Notícias e tendências da sua área aparecem aqui. Cada leitura relevante vale XP.</Text>
+          {(d?.radar ?? []).length === 0 ? (
+            <View style={[styles.goal, styles.dashed]}>
+              <MaterialCommunityIcons name="newspaper-variant-multiple-outline" size={28} color={colors.muted} />
+              <Text style={[styles.goalSub, { flex: 1 }]}>
+                Sem novidades relevantes hoje. Quando a curadoria publicar notícias da sua área, elas aparecem aqui.
+              </Text>
+            </View>
+          ) : (
+            d!.radar.map((item, i) => <RadarCard key={item.id} item={item} index={i} onAction={(a) => radarAction(item.id, a)} />)
+          )}
+
+          <View style={styles.sectionRow}>
+            <SectionTitle icon="medal" title="Carteira de conquistas" />
+            <Text style={styles.seeAll} onPress={go('/carteira')}>
+              Ver todas
+            </Text>
           </View>
+          {unlocked.length === 0 ? (
+            <Text style={styles.goalSub}>Suas medalhas aparecem aqui. Complete o primeiro passo para ganhar a primeira! 🏅</Text>
+          ) : (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingRight: 20 }}>
+              {unlocked.map((b, i) => (
+                <Animated.View key={b.code} entering={FadeInRight.delay(80 * i).springify()}>
+                  <PressableScale style={styles.badge} onPress={go('/carteira')}>
+                    <LinearGradient colors={['#FDE68A', colors.gold]} style={styles.badgeCircle}>
+                      <MaterialCommunityIcons name={b.icon as never} size={30} color={colors.deepOcean} />
+                    </LinearGradient>
+                    <Text style={styles.badgeName} numberOfLines={2}>
+                      {b.name}
+                    </Text>
+                  </PressableScale>
+                </Animated.View>
+              ))}
+            </ScrollView>
+          )}
         </View>
       </ScrollView>
     </View>
+  );
+}
+
+function StartCard({ onPress }: { onPress: () => void }) {
+  const reduce = useReducedMotion();
+  const s = useSharedValue(1);
+  useEffect(() => {
+    if (!reduce) s.value = withRepeat(withSequence(withTiming(1.03, { duration: 700 }), withTiming(1, { duration: 700 })), -1);
+  }, [reduce, s]);
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: s.value }] }));
+  return (
+    <Animated.View entering={FadeInDown.springify()} style={[style, { marginBottom: 8 }]}>
+      <PressableScale haptic onPress={onPress} accessibilityRole="button" accessibilityLabel="Começar minha jornada">
+        <LinearGradient colors={[colors.growthLight, colors.growthDark]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.start}>
+          <Text style={{ fontSize: 40 }}>🚀</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.startTitle}>Comece sua jornada</Text>
+            <Text style={styles.startSub}>4 perguntas rápidas · +100 XP e sua primeira medalha</Text>
+          </View>
+          <MaterialCommunityIcons name="chevron-right" size={30} color={colors.white} />
+        </LinearGradient>
+      </PressableScale>
+    </Animated.View>
+  );
+}
+
+function QuickAction({ i, icon, label, sub, colors: c, onPress }: { i: number; icon: string; label: string; sub: string; colors: readonly [string, string]; onPress: () => void }) {
+  return (
+    <Animated.View entering={FadeInDown.delay(60 * i).springify()} style={{ width: '48%' }}>
+      <PressableScale haptic onPress={onPress} style={styles.quick} accessibilityLabel={label}>
+        <LinearGradient colors={c} style={styles.quickIcon}>
+          <MaterialCommunityIcons name={icon as never} size={24} color={colors.white} />
+        </LinearGradient>
+        <Text style={styles.quickTitle}>{label}</Text>
+        <Text style={styles.quickText}>{sub}</Text>
+      </PressableScale>
+    </Animated.View>
   );
 }
 
@@ -161,6 +276,7 @@ function StreakChip({ days }: { days: number }) {
 }
 
 const styles = StyleSheet.create({
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   hero: { paddingHorizontal: 20, paddingBottom: 28, borderBottomLeftRadius: 32, borderBottomRightRadius: 32, overflow: 'hidden' },
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
   hello: { fontFamily: fonts.heading, fontSize: 22, color: colors.white },
@@ -172,16 +288,29 @@ const styles = StyleSheet.create({
   body: { padding: 20 },
   demoBanner: { flexDirection: 'row', gap: 8, alignItems: 'center', backgroundColor: '#FAF5FF', borderRadius: radius.md, padding: 10, marginBottom: 14 },
   demoText: { fontFamily: fonts.bodyMedium, color: colors.purple, fontSize: 13, flex: 1 },
-  quick: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: colors.white, borderRadius: radius.xl, padding: 14, ...shadow.card },
-  quickIcon: { width: 54, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center' },
-  quickTitle: { fontFamily: fonts.headingBold, fontSize: 16, color: colors.deepOcean },
-  quickText: { fontFamily: fonts.body, fontSize: 13, color: colors.muted, marginTop: 2 },
-  notice: { marginTop: 12, backgroundColor: '#ECFDF5', color: colors.growthDark, fontFamily: fonts.bodyMedium, padding: 12, borderRadius: radius.md, overflow: 'hidden' },
-  section: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 26, marginBottom: 12 },
+  error: { flexDirection: 'row', gap: 8, alignItems: 'center', backgroundColor: '#FEF2F2', borderRadius: radius.md, padding: 12, marginBottom: 14 },
+  errorText: { fontFamily: fonts.bodyMedium, color: colors.danger, fontSize: 13, flex: 1 },
+  start: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: radius.xl, padding: 18, ...shadow.glow },
+  startTitle: { fontFamily: fonts.heading, fontSize: 19, color: colors.white },
+  startSub: { fontFamily: fonts.bodyMedium, fontSize: 13, color: 'rgba(255,255,255,0.9)', marginTop: 2 },
+  section: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 24, marginBottom: 10 },
+  sectionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
   sectionText: { fontFamily: fonts.heading, fontSize: 19, color: colors.deepOcean },
+  seeAll: { fontFamily: fonts.bodySemi, color: colors.growthDark, fontSize: 14, paddingBottom: 12, paddingLeft: 12 },
+  nextHint: { fontFamily: fonts.body, fontSize: 13, color: colors.muted },
+  goal: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: colors.white, borderRadius: radius.lg, padding: 14, ...shadow.card },
+  dashed: { borderWidth: 2, borderColor: colors.border, borderStyle: 'dashed', shadowOpacity: 0, elevation: 0 },
+  goalIcon: { width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' },
+  goalTitle: { fontFamily: fonts.headingBold, fontSize: 16, color: colors.deepOcean },
+  goalSub: { fontFamily: fonts.body, fontSize: 13, color: colors.muted, marginTop: 2, lineHeight: 19 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
+  quick: { backgroundColor: colors.white, borderRadius: radius.lg, padding: 14, ...shadow.card },
+  quickIcon: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
+  quickTitle: { fontFamily: fonts.headingBold, fontSize: 15, color: colors.deepOcean },
+  quickText: { fontFamily: fonts.body, fontSize: 12, color: colors.muted, marginTop: 2 },
+  linkRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12, alignSelf: 'flex-start', padding: 4 },
+  linkText: { fontFamily: fonts.bodySemi, fontSize: 14, color: colors.deepOcean },
   badge: { width: 96, alignItems: 'center' },
   badgeCircle: { width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: colors.white, ...shadow.card },
   badgeName: { fontFamily: fonts.bodySemi, fontSize: 12, color: colors.deepOcean, textAlign: 'center', marginTop: 8 },
-  radar: { flexDirection: 'row', gap: 12, alignItems: 'center', backgroundColor: colors.white, borderRadius: radius.lg, padding: 16, borderWidth: 2, borderColor: colors.border, borderStyle: 'dashed' },
-  radarText: { flex: 1, fontFamily: fonts.body, color: colors.muted, fontSize: 13, lineHeight: 19 },
 });

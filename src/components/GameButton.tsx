@@ -33,6 +33,7 @@ export function GameButton({ title, onPress, variant = 'growth', loading, disabl
   return (
     <PressableScale
       onPress={onPress}
+      haptic
       disabled={disabled || loading}
       accessibilityRole="button"
       accessibilityLabel={title}

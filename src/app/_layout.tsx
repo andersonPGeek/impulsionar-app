@@ -7,6 +7,8 @@ import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { CelebrationOverlay } from '@/components/CelebrationOverlay';
+import { GameProvider } from '@/lib/game';
 import { SessionProvider, useSession } from '@/lib/session';
 import { colors } from '@/theme';
 
@@ -34,7 +36,11 @@ function RootNavigator() {
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.soft }, animation: 'fade_from_bottom' }}>
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="conquista" options={{ presentation: 'transparentModal', animation: 'fade' }} />
+        <Stack.Screen name="onboarding" options={{ animation: 'slide_from_bottom', gestureEnabled: false }} />
+        <Stack.Screen name="objetivo" options={{ animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="diario/novo" options={{ animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="diario/index" />
+        <Stack.Screen name="carteira" />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="(auth)" />
@@ -49,7 +55,10 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <SessionProvider>
           <StatusBar style="auto" />
-          <RootNavigator />
+          <GameProvider>
+            <RootNavigator />
+            <CelebrationOverlay />
+          </GameProvider>
         </SessionProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
