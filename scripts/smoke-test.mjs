@@ -12,7 +12,7 @@ const env = Object.fromEntries(
 const db = createClient(env.EXPO_PUBLIC_SUPABASE_URL, env.EXPO_PUBLIC_SUPABASE_ANON_KEY, { auth: { persistSession: false } });
 
 const ok = (c, m) => console.log(`${c ? 'OK  ' : 'FALHA'} ${m}`);
-const email = process.argv[2] ?? `teste.impulsionar+${Date.now()}@gmail.com`;
+const email = process.argv[2] ?? `teste.impulsionar+${Date.now()}@example.com`;
 const password = `Teste-${Math.random().toString(36).slice(2)}!9`;
 
 const { data: su, error: e1 } = await db.auth.signUp({ email, password, options: { data: { display_name: 'Teste Automatizado' } } });
