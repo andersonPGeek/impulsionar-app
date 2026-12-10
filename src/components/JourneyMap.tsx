@@ -35,7 +35,7 @@ export function JourneyMap({ steps }: { steps: JourneyStep[] }) {
         const isCurrent = i === current;
         const bg = s.done ? colors.growth : isCurrent ? colors.gold : s.soon ? colors.border : colors.white;
         return (
-          <Animated.View key={s.id} entering={FadeInRight.delay(70 * i).springify()} style={styles.stepWrap}>
+          <Animated.View key={s.id} entering={FadeInRight.delay(70 * i).duration(260)} style={styles.stepWrap}>
             {i > 0 && <View style={[styles.line, steps[i - 1].done && { backgroundColor: colors.growth }]} />}
             <PressableScale haptic onPress={s.onPress} disabled={!s.onPress} accessibilityLabel={`${s.label}${s.done ? ', concluída' : ''}`} style={{ alignItems: 'center' }}>
               <View style={{ alignItems: 'center', justifyContent: 'center' }}>

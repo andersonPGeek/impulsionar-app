@@ -23,15 +23,15 @@ export default function Welcome() {
       <StatusBar style="light" />
       <FloatingParticles count={18} />
       <View style={styles.center}>
-        <Animated.View entering={FadeInUp.springify().damping(12)}>
+        <Animated.View entering={FadeInUp.duration(260)}>
           <FloatingLogo size={130} />
         </Animated.View>
-        <Animated.View entering={FadeInDown.delay(250).springify()} style={{ alignItems: 'center', marginTop: 24 }}>
+        <Animated.View entering={FadeInDown.delay(250).duration(260)} style={{ alignItems: 'center', marginTop: 24 }}>
           <Wordmark size={40} light />
           <Text style={styles.tag}>Sua carreira é uma jornada.{'\n'}Cada passo vale XP.</Text>
         </Animated.View>
       </View>
-      <Animated.View entering={FadeInDown.delay(500).springify()} style={{ gap: 14 }}>
+      <Animated.View entering={FadeInDown.delay(500).duration(260)} style={{ gap: 14 }}>
         <GameButton title="Começar jornada" onPress={() => router.push('/(auth)/entrar?modo=cadastro')} />
         <GameButton title="Já tenho conta" variant="ghost" onPress={() => router.push('/(auth)/entrar')} />
         <Text style={styles.demo} onPress={enterDemo} accessibilityRole="button">

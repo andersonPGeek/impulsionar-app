@@ -2,7 +2,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AchievementShare } from '@/components/AchievementShare';
@@ -25,6 +25,7 @@ export default function Carteira() {
     <ScrollView style={{ flex: 1, backgroundColor: colors.soft }} contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}>
       <ScreenHeader title="Carteira de conquistas" subtitle={`${unlocked.size} de ${ACHIEVEMENTS.length} medalhas · toque numa medalha para compartilhar`} />
       <AchievementShare
+        key={sharing?.code ?? 'none'}
         achievement={sharing}
         unlockedAt={info?.unlockedAt}
         verificationCode={info?.verificationCode}
@@ -46,7 +47,7 @@ export default function Carteira() {
         {ACHIEVEMENTS.map((a, i) => {
           const on = unlocked.has(a.code);
           return (
-            <Animated.View key={a.code} entering={ZoomIn.delay(30 * i).springify()} style={styles.cell}>
+            <Animated.View key={a.code} entering={FadeIn.delay(30 * i).duration(260)} style={styles.cell}>
               <PressableScale haptic onPress={() => (on ? setSharing(a) : setSelected(a))} style={{ alignItems: 'center' }} accessibilityLabel={`${a.name}, ${on ? 'desbloqueada' : 'bloqueada'}`}>
                 <LinearGradient colors={on ? ['#FDE68A', colors.gold] : ['#F3F4F6', '#D1D5DB']} style={[styles.medal, selected?.code === a.code && styles.selected]}>
                   <MaterialCommunityIcons name={(on ? a.icon : 'lock') as never} size={30} color={on ? colors.deepOcean : '#9CA3AF'} />

@@ -77,7 +77,7 @@ export default function Onboarding() {
       </View>
 
       <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 24 }]} keyboardShouldPersistTaps="handled">
-        <Animated.View key={step} entering={FadeInRight.springify().damping(16)} exiting={FadeOutLeft.duration(150)}>
+        <Animated.View key={step} entering={FadeInRight.duration(260)} exiting={FadeOutLeft.duration(150)}>
           {step === 0 && (
             <>
               <Text style={styles.emoji}>👋</Text>

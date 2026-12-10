@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, FadeInDown, FadeInRight, ZoomIn } from 'react-native-reanimated';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/Avatar';
@@ -58,7 +58,7 @@ export default function AvatarScreen() {
       <ScreenHeader title="Meu avatar" subtitle="Um personagem que combina com o seu jeito de trabalhar." />
 
       {quizStep !== null ? (
-        <Animated.View key={quizStep} entering={FadeInRight.springify()} style={styles.body}>
+        <Animated.View key={quizStep} entering={FadeIn.duration(260)} style={styles.body}>
           <Text style={styles.step}>
             Pergunta {quizStep + 1} de {QUIZ.length}
           </Text>
@@ -76,7 +76,7 @@ export default function AvatarScreen() {
         </Animated.View>
       ) : (
         <View style={styles.body}>
-          <Animated.View key={`${archetype}-${tone}`} entering={ZoomIn.springify().damping(12)} style={styles.preview}>
+          <Animated.View key={`${archetype}-${tone}`} entering={FadeIn.duration(260)} style={styles.preview}>
             <Avatar archetype={archetype} tone={tone} size={150} animated />
             {suggested === archetype && (
               <Animated.Text entering={FadeIn} style={styles.match}>
@@ -106,7 +106,7 @@ export default function AvatarScreen() {
           <Text style={styles.label}>Todos os personagens</Text>
           <View style={styles.grid}>
             {ARCHETYPES.map((x, i) => (
-              <Animated.View key={x.id} entering={FadeInDown.delay(40 * i)} style={styles.cell}>
+              <Animated.View key={x.id} entering={FadeIn.delay(15 * i).duration(200)} style={styles.cell}>
                 <PressableScale haptic onPress={() => setArchetype(x.id)} style={[styles.card, archetype === x.id && styles.cardOn]}>
                   <Avatar archetype={x.id} tone={tone} size={64} />
                   <Text style={styles.cardName} numberOfLines={1}>

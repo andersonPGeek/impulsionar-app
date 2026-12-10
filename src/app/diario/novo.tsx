@@ -95,7 +95,7 @@ export default function NovoRegistro() {
               <Text style={styles.detailText}>Estruturar registro (contexto, ação, resultado...)</Text>
             </PressableScale>
             {detail && (
-              <Animated.View entering={FadeInDown.springify()} style={{ gap: 12 }}>
+              <Animated.View entering={FadeInDown.duration(260)} style={{ gap: 12 }}>
                 <Field label="Contexto" placeholder="Onde, quando, qual projeto?" value={context} onChangeText={setContext} />
                 <Field label="O que você fez" placeholder="Sua ação" value={action} onChangeText={setAction} />
                 <Field label="Resultado" placeholder="O que mudou?" value={result} onChangeText={setResult} />

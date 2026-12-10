@@ -39,8 +39,16 @@ export type RadarItem = {
   publishedAt: string;
   saved: boolean;
   read: boolean;
+  opened?: boolean;
+  dismissed?: boolean;
+  relevance?: -1 | 1 | null;
+  topics?: string[];
   example?: boolean;
 };
+export type SwotItem = { text: string; priority: 1 | 2 | 3; link: string };
+export type SwotQuadrant = 'strengths' | 'weaknesses' | 'opportunities' | 'threats';
+export type SwotInput = Record<SwotQuadrant, SwotItem[]> & { reflection?: string };
+export type Swot = SwotInput & { version: number; createdAt: string };
 export type Unlocked = { id: string; code: string; name: string; criterion: string; icon: string };
 export type AwardResult = { xp: number; unlocked: Unlocked[] };
 
@@ -53,6 +61,7 @@ export type Dashboard = {
   unlocked: UnlockedInfo[];
   xpEvents: XpEvent[];
   radar: RadarItem[];
+  swotVersion: number | null;
 };
 
 export type OnboardingInput = { displayName: string; area: string; jobTitle: string; situation: Situation; prefs: { resumo_semanal: boolean; radar: boolean } };
@@ -66,7 +75,7 @@ export type JournalInput = {
   learning?: string;
   skills?: string[];
 };
-export type RadarActionType = 'ler' | 'salvar' | 'remover_salvo' | 'descartar';
+export type RadarActionType = 'ler' | 'salvar' | 'remover_salvo' | 'descartar' | 'relevante' | 'pouco_relevante';
 
 export interface Backend {
   loadDashboard(): Promise<Dashboard>;
@@ -75,6 +84,12 @@ export interface Backend {
   addJournal(input: JournalInput): Promise<AwardResult>;
   listJournal(search?: string): Promise<JournalEntry[]>;
   radarAction(itemId: string, action: RadarActionType): Promise<AwardResult>;
+  /** Registra que a pessoa abriu a matéria completa (sem XP). */
+  radarOpen(itemId: string): Promise<void>;
+  /** Todas as notícias recentes com o estado da pessoa (novas, salvas, lidas, descartadas). */
+  listRadar(): Promise<RadarItem[]>;
+  listSwot(): Promise<Swot[]>;
+  saveSwot(input: SwotInput): Promise<AwardResult & { version: number }>;
   touchActivity(): Promise<void>;
   setAvatar(avatar: string): Promise<void>;
   pendingCelebrations(): Promise<Unlocked[]>;
@@ -104,6 +119,8 @@ export function traduz(msg: string) {
   if (/JWT expired|invalid JWT|Auth session missing|refresh token/i.test(msg)) return 'Sua sessão expirou. Saia e entre de novo.';
   if (/violates check constraint/i.test(msg)) return 'Algum campo está com um valor inválido. Revise e tente de novo.';
   if (/row-level security/i.test(msg)) return 'Você não tem permissão para fazer isso.';
+  if (/leitura não confirmada/i.test(msg)) return 'Abra a matéria completa e leia antes de confirmar a leitura.';
+  if (/preencha ao menos um item/i.test(msg)) return 'Preencha ao menos um item em cada quadrante.';
   return msg;
 }
 
@@ -111,6 +128,26 @@ export function traduz(msg: string) {
 async function ensureProfile() {
   const { error } = await sb().rpc('ensure_profile');
   if (error && !/Could not find the function/i.test(error.message)) throw new Error(traduz(error.message));
+}
+
+const RADAR_COLS = 'id, title, summary, why_it_matters, source_name, url, published_at, topics';
+
+function toRadar(it: Row, i: Row | undefined): RadarItem {
+  return {
+    id: it.id,
+    title: it.title,
+    summary: it.summary,
+    whyItMatters: it.why_it_matters,
+    sourceName: it.source_name,
+    url: it.url,
+    publishedAt: it.published_at,
+    topics: it.topics ?? [],
+    saved: Boolean(i?.saved),
+    read: Boolean(i?.read_confirmed_at),
+    opened: Boolean(i?.opened_at),
+    dismissed: Boolean(i?.dismissed),
+    relevance: i?.relevance ?? null,
+  };
 }
 
 function toAward(data: unknown): AwardResult {
@@ -128,14 +165,15 @@ export const supabaseBackend: Backend = {
     const profileQuery = () =>
       db.from('profiles').select('display_name, xp_total, streak_days, area, job_title, career_situation, onboarding_completed_at, avatar').eq('id', uid).maybeSingle();
 
-    const [profileFirst, goal, journal, achievements, items, interactions, events] = await Promise.all([
+    const [profileFirst, goal, journal, achievements, items, interactions, events, swot] = await Promise.all([
       profileQuery(),
       db.from('career_goals').select('id, title, target_role, horizon, motivation').eq('user_id', uid).eq('status', 'ativo').maybeSingle(),
       db.from('journal_entries').select('id', { count: 'exact', head: true }).eq('user_id', uid),
       db.from('user_achievements').select('id, achievement_code, unlocked_at, verification_code').eq('user_id', uid).order('unlocked_at'),
-      db.from('radar_items').select('id, title, summary, why_it_matters, source_name, url, published_at').order('published_at', { ascending: false }).limit(30),
-      db.from('radar_interactions').select('item_id, saved, dismissed, read_confirmed_at').eq('user_id', uid),
+      db.from('radar_items').select(RADAR_COLS).order('published_at', { ascending: false }).limit(30),
+      db.from('radar_interactions').select('item_id, saved, dismissed, read_confirmed_at, opened_at, relevance').eq('user_id', uid),
       db.from('xp_events').select('id, rule_code, xp, created_at, xp_rules(description)').eq('user_id', uid).order('created_at', { ascending: false }).limit(300),
+      db.from('personal_swot').select('version').eq('user_id', uid).order('version', { ascending: false }).limit(1),
     ]);
     const ach = check(achievements) as Row[];
 
@@ -150,19 +188,9 @@ export const supabaseBackend: Backend = {
     const inter = new Map<string, Row>((check(interactions) as Row[]).map((i) => [i.item_id as string, i]));
 
     const radar: RadarItem[] = (check(items) as Row[])
-      .filter((it) => !inter.get(it.id)?.dismissed)
-      .slice(0, 5)
-      .map((it: Row) => ({
-        id: it.id,
-        title: it.title,
-        summary: it.summary,
-        whyItMatters: it.why_it_matters,
-        sourceName: it.source_name,
-        url: it.url,
-        publishedAt: it.published_at,
-        saved: Boolean(inter.get(it.id)?.saved),
-        read: Boolean(inter.get(it.id)?.read_confirmed_at),
-      }));
+      .map((it: Row) => toRadar(it, inter.get(it.id)))
+      .filter((it) => !it.dismissed)
+      .slice(0, 5);
 
     return {
       profile: {
@@ -188,6 +216,8 @@ export const supabaseBackend: Backend = {
         createdAt: e.created_at,
       })),
       radar,
+      // A SWOT pode ainda não existir no servidor: nesse caso, só não mostra a versão.
+      swotVersion: swot.error ? null : ((swot.data as Row[])[0]?.version ?? null),
     };
   },
 
@@ -253,6 +283,57 @@ export const supabaseBackend: Backend = {
     return toAward(check(await sb().rpc('radar_action', { p_item: itemId, p_action: action })));
   },
 
+  async radarOpen(itemId) {
+    check(await sb().rpc('radar_open', { p_item: itemId }));
+  },
+
+  async listRadar() {
+    const db = sb();
+    const { data: auth } = await db.auth.getUser();
+    const uid = auth.user?.id ?? '';
+    const [items, interactions] = await Promise.all([
+      db.from('radar_items').select(RADAR_COLS).order('published_at', { ascending: false }).limit(60),
+      db.from('radar_interactions').select('item_id, saved, dismissed, read_confirmed_at, opened_at, relevance').eq('user_id', uid),
+    ]);
+    const inter = new Map<string, Row>((check(interactions) as Row[]).map((i) => [i.item_id as string, i]));
+    const list = (check(items) as Row[]).map((it) => toRadar(it, inter.get(it.id)));
+    // Itens salvos ou lidos que já saíram dos 60 mais recentes continuam acessíveis.
+    const missing = [...inter.keys()].filter((id) => !list.some((x) => x.id === id));
+    if (missing.length) {
+      const extra = check(await db.from('radar_items').select(RADAR_COLS).in('id', missing.slice(0, 100))) as Row[];
+      list.push(...extra.map((it) => toRadar(it, inter.get(it.id))));
+    }
+    return list;
+  },
+
+  async listSwot() {
+    const rows = check(
+      await sb().from('personal_swot').select('version, strengths, weaknesses, opportunities, threats, reflection, created_at').order('version', { ascending: false }).limit(20),
+    ) as Row[];
+    return rows.map((r) => ({
+      version: r.version,
+      strengths: r.strengths ?? [],
+      weaknesses: r.weaknesses ?? [],
+      opportunities: r.opportunities ?? [],
+      threats: r.threats ?? [],
+      reflection: r.reflection ?? undefined,
+      createdAt: r.created_at,
+    }));
+  },
+
+  async saveSwot(i) {
+    const data = check(
+      await sb().rpc('save_swot', {
+        p_strengths: i.strengths,
+        p_weaknesses: i.weaknesses,
+        p_opportunities: i.opportunities,
+        p_threats: i.threats,
+        p_reflection: i.reflection ?? null,
+      }),
+    );
+    return { ...toAward(data), version: (data as Row)?.version ?? 0 };
+  },
+
   async touchActivity() {
     await ensureProfile();
     await sb().rpc('touch_activity');
@@ -279,7 +360,7 @@ export const supabaseBackend: Backend = {
 
 // ---------------------------------------------------------------- Demonstração (memória)
 
-const XP = { onboarding: 100, objetivo: 50, diario: 20, leitura: 5 };
+const XP = { onboarding: 100, objetivo: 50, diario: 20, leitura: 5, swot: 60 };
 
 const EXAMPLE_RADAR: RadarItem[] = [
   {
@@ -328,6 +409,7 @@ export function createDemoBackend(): Backend {
     unlocked: [] as { id: string; code: string; celebrated: boolean; unlockedAt: string }[],
     events: [] as XpEvent[],
     radar: EXAMPLE_RADAR.map((r) => ({ ...r, dismissed: false })),
+    swots: [] as Swot[],
     xpSources: new Set<string>(),
   };
 
@@ -336,6 +418,7 @@ export function createDemoBackend(): Backend {
     [XP.objetivo]: ['objetivo_definido', 'Definir objetivo de carreira'],
     [XP.diario]: ['registro_diario_portfolio', 'Confirmar registro relevante de diário/portfólio'],
     [XP.leitura]: ['leitura_relevante', 'Confirmar leitura relevante'],
+    [XP.swot]: ['swot_concluido', 'Concluir diagnóstico SWOT'],
   };
   const award = (source: string, amount: number) => {
     if (state.xpSources.has(source)) return 0;
@@ -364,7 +447,8 @@ export function createDemoBackend(): Backend {
         unlockedCodes: state.unlocked.map((u) => u.code),
         unlocked: state.unlocked.map((u) => ({ id: u.id, code: u.code, unlockedAt: u.unlockedAt, verificationCode: null })),
         xpEvents: [...state.events],
-        radar: state.radar.filter((r) => !r.dismissed).map(({ dismissed: _d, ...r }) => r),
+        radar: state.radar.filter((r) => !r.dismissed).map((r) => ({ ...r })),
+        swotVersion: state.swots[0]?.version ?? null,
       };
     },
     async completeOnboarding(i) {
@@ -402,11 +486,28 @@ export function createDemoBackend(): Backend {
       if (action === 'salvar') it.saved = true;
       if (action === 'remover_salvo') it.saved = false;
       if (action === 'descartar') it.dismissed = true;
+      if (action === 'relevante') it.relevance = 1;
+      if (action === 'pouco_relevante') it.relevance = -1;
       if (action === 'ler' && !it.read) {
         it.read = true;
         return { xp: award(`radar-${itemId}`, XP.leitura), unlocked: [] };
       }
       return { xp: 0, unlocked: [] };
+    },
+    async radarOpen(itemId) {
+      const it = state.radar.find((r) => r.id === itemId);
+      if (it) it.opened = true;
+    },
+    async listRadar() {
+      return state.radar.map((r) => ({ ...r }));
+    },
+    async listSwot() {
+      return state.swots.map((x) => ({ ...x }));
+    },
+    async saveSwot(i) {
+      const version = (state.swots[0]?.version ?? 0) + 1;
+      state.swots.unshift({ ...i, version, createdAt: new Date().toISOString() });
+      return { xp: award('swot-inicial', XP.swot), unlocked: unlock('eu_me_conheco'), version };
     },
     async touchActivity() {},
     async setAvatar(avatar) {

@@ -2,7 +2,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, FadeInDown, SlideInDown, useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, SlideInDown, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { levelFor } from '@/game/levels';
@@ -27,7 +27,7 @@ const styleFor = (code: string) => RULE_STYLE[code] ?? { label: 'Outros', icon: 
 function Bar({ value, color, delay }: { value: number; color: string; delay: number }) {
   const w = useSharedValue(0);
   useEffect(() => {
-    w.value = withDelay(delay, withSpring(value, { damping: 15 }));
+    w.value = withDelay(delay, withTiming(value, { duration: 500, easing: Easing.out(Easing.cubic) }));
   }, [value, delay, w]);
   const style = useAnimatedStyle(() => ({ width: `${Math.max(4, w.value * 100)}%` }));
   return (
@@ -55,9 +55,11 @@ export function XpHistorySheet({ visible, onClose, xp, events }: { visible: bool
     <Modal visible={visible} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <Animated.View entering={FadeIn} style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Fechar" />
-        <Animated.View entering={SlideInDown.springify().damping(18)} style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
-          <View style={styles.handle} />
+        <Animated.View entering={SlideInDown.duration(260)} style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
           <LinearGradient colors={nightGradient} style={styles.header}>
+            <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel="Fechar histórico" style={styles.closeX}>
+              <MaterialCommunityIcons name="close" size={22} color={colors.white} />
+            </Pressable>
             <Text style={styles.kicker}>MINHA EXPERIÊNCIA</Text>
             <Text style={styles.total}>{xp} XP</Text>
             <Text style={styles.level}>
@@ -74,7 +76,7 @@ export function XpHistorySheet({ visible, onClose, xp, events }: { visible: bool
                 {groups.map((g, i) => {
                   const st = styleFor(g.code);
                   return (
-                    <Animated.View key={g.code} entering={FadeInDown.delay(60 * i)} style={styles.group}>
+                    <Animated.View key={g.code} entering={FadeIn.delay(40 * i).duration(200)} style={styles.group}>
                       <View style={[styles.icon, { backgroundColor: st.color + '22' }]}>
                         <MaterialCommunityIcons name={st.icon as never} size={20} color={st.color} />
                       </View>
@@ -108,6 +110,10 @@ export function XpHistorySheet({ visible, onClose, xp, events }: { visible: bool
               </>
             )}
           </ScrollView>
+          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Voltar para a Home" style={({ pressed }) => [styles.backBtn, pressed && { opacity: 0.85 }]}>
+            <MaterialCommunityIcons name="arrow-left" size={20} color={colors.white} />
+            <Text style={styles.backText}>Voltar para a Home</Text>
+          </Pressable>
         </Animated.View>
       </Animated.View>
     </Modal>
@@ -117,7 +123,9 @@ export function XpHistorySheet({ visible, onClose, xp, events }: { visible: bool
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(8,42,75,0.55)', justifyContent: 'flex-end' },
   sheet: { backgroundColor: colors.soft, borderTopLeftRadius: 28, borderTopRightRadius: 28, maxHeight: '88%', overflow: 'hidden' },
-  handle: { position: 'absolute', top: 8, alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.6)', zIndex: 2 },
+  closeX: { position: 'absolute', top: 14, right: 14, width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center', zIndex: 2 },
+  backBtn: { flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', marginHorizontal: 20, marginTop: 8, height: 52, borderRadius: radius.md, backgroundColor: colors.deepOcean },
+  backText: { fontFamily: fonts.headingBold, fontSize: 15, color: colors.white },
   header: { padding: 24, paddingTop: 28, alignItems: 'center' },
   kicker: { fontFamily: fonts.headingBold, fontSize: 12, letterSpacing: 2, color: colors.gold },
   total: { fontFamily: fonts.heading, fontSize: 40, color: colors.white, marginTop: 4 },

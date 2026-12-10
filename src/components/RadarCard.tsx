@@ -1,5 +1,5 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import * as WebBrowser from 'expo-web-browser';
+import { router, type Href } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
@@ -10,9 +10,8 @@ import { PressableScale } from './PressableScale';
 
 type Props = { item: RadarItem; index: number; onAction: (a: RadarActionType) => Promise<unknown> };
 
-/** Item do Radar (F13): resumo, "por que importa", fonte, salvar, descartar e confirmar leitura (+XP). */
+/** Item do Radar (F13) na Home: resumo, salvar, descartar e atalho para a tela de leitura (onde a leitura é confirmada). */
 export function RadarCard({ item, index, onAction }: Props) {
-  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const act = async (a: RadarActionType) => {
     setBusy(true);
@@ -22,11 +21,12 @@ export function RadarCard({ item, index, onAction }: Props) {
       setBusy(false);
     }
   };
+  const read = () => router.push(`/radar/${item.id}` as Href);
   const date = new Date(item.publishedAt).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' });
 
   return (
-    <Animated.View entering={FadeInDown.delay(80 * index).springify()} layout={LinearTransition.springify()} style={styles.card}>
-      <PressableScale onPress={() => setOpen((o) => !o)} accessibilityRole="button" accessibilityLabel={item.title} scaleTo={0.98}>
+    <Animated.View entering={FadeInDown.delay(80 * index).duration(260)} layout={LinearTransition.duration(200)} style={styles.card}>
+      <PressableScale onPress={read} accessibilityRole="button" accessibilityLabel={item.title} scaleTo={0.98}>
         <View style={styles.meta}>
           <Text style={styles.source}>
             {item.sourceName} · {date}
@@ -39,26 +39,17 @@ export function RadarCard({ item, index, onAction }: Props) {
           )}
         </View>
         <Text style={styles.title}>{item.title}</Text>
-        <Text style={styles.summary} numberOfLines={open ? undefined : 2}>
+        <Text style={styles.summary} numberOfLines={2}>
           {item.summary}
         </Text>
       </PressableScale>
-      {open && item.whyItMatters && (
-        <View style={styles.why}>
-          <Text style={styles.whyTitle}>💡 Por que isso importa para sua carreira?</Text>
-          <Text style={styles.whyText}>{item.whyItMatters}</Text>
-        </View>
-      )}
       <View style={styles.actions}>
-        {item.url && (
-          <Action icon="open-in-new" label="Fonte" onPress={() => WebBrowser.openBrowserAsync(item.url!)} />
-        )}
         <Action icon={item.saved ? 'bookmark' : 'bookmark-outline'} label={item.saved ? 'Salvo' : 'Salvar'} disabled={busy} onPress={() => act(item.saved ? 'remover_salvo' : 'salvar')} />
         <Action icon="close" label="Descartar" disabled={busy} onPress={() => act('descartar')} />
         <View style={{ flex: 1 }} />
         {!item.read && (
-          <PressableScale haptic disabled={busy} onPress={() => act('ler')} style={styles.readBtn} accessibilityLabel="Li e foi relevante, ganhar 5 XP">
-            <Text style={styles.readBtnText}>Li ✓ +5 XP</Text>
+          <PressableScale haptic onPress={read} style={styles.readBtn} accessibilityLabel="Ler notícia e ganhar 5 XP">
+            <Text style={styles.readBtnText}>Ler · +5 XP</Text>
           </PressableScale>
         )}
       </View>
@@ -83,9 +74,6 @@ const styles = StyleSheet.create({
   readText: { fontFamily: fonts.bodySemi, fontSize: 11, color: colors.growthDark },
   title: { fontFamily: fonts.headingBold, fontSize: 15, color: colors.deepOcean, marginTop: 6 },
   summary: { fontFamily: fonts.body, fontSize: 13, color: colors.textSoft, marginTop: 4, lineHeight: 19 },
-  why: { backgroundColor: '#F0FDF4', borderRadius: radius.md, padding: 10, marginTop: 10 },
-  whyTitle: { fontFamily: fonts.headingSemi, fontSize: 13, color: colors.growthDark },
-  whyText: { fontFamily: fonts.body, fontSize: 13, color: colors.textSoft, marginTop: 4, lineHeight: 19 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12 },
   action: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 6, paddingHorizontal: 8, borderRadius: 99, backgroundColor: colors.soft },
   actionText: { fontFamily: fonts.bodyMedium, fontSize: 12, color: colors.deepOcean },

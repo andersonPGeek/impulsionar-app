@@ -63,8 +63,8 @@ export default function Inicio() {
     { id: 'perfil', label: 'Primeiro passo', icon: 'shoe-print', done: onboarded, onPress: onboarded ? undefined : go('/onboarding') },
     { id: 'norte', label: 'Norte definido', icon: 'compass', done: hasGoal, onPress: go('/objetivo') },
     { id: 'diario', label: 'Primeiro capítulo', icon: 'notebook-edit', done: journalCount > 0, onPress: go('/diario/novo') },
-    { id: 'leitura', label: `Mente curiosa (${Math.min(reads, 5)}/5)`, icon: 'book-open-variant', done: reads >= 5 },
-    { id: 'swot', label: 'Eu me conheço', icon: 'head-lightbulb', done: false, soon: true },
+    { id: 'leitura', label: `Mente curiosa (${Math.min(reads, 5)}/5)`, icon: 'book-open-variant', done: reads >= 5, onPress: go('/radar' as Href) },
+    { id: 'swot', label: 'Eu me conheço', icon: 'head-lightbulb', done: d?.swotVersion != null, onPress: go('/swot' as Href) },
     { id: 'entrevista', label: 'Pronto para a conversa', icon: 'microphone', done: false, soon: true },
   ];
   const next = steps.find((s) => !s.done && !s.soon);
@@ -73,8 +73,8 @@ export default function Inicio() {
     { id: 'onb', title: 'O primeiro passo', description: 'Conte quem você é e o que busca', xp: 100, icon: 'flag-checkered', color: colors.growth, done: onboarded, onPress: go('/onboarding') },
     { id: 'goal', title: 'Norte definido', description: 'Defina seu objetivo de carreira', xp: 50, icon: 'target', color: colors.goldDark, done: hasGoal, onPress: go('/objetivo') },
     { id: 'diary', title: 'Registro do dia', description: 'Registre uma conquista, desafio ou aprendizado', xp: 20, icon: 'notebook-edit', color: '#3B82F6', onPress: go('/diario/novo') },
-    { id: 'radar', title: 'Leitura do Radar', description: 'Leia e confirme uma novidade relevante', xp: 5, icon: 'radar', color: colors.purple, done: (d?.radar ?? []).length > 0 && (d?.radar ?? []).every((r) => r.read) },
-    { id: 'swot', title: 'Eu me conheço', description: 'Diagnóstico SWOT pessoal', xp: 60, icon: 'compass-rose', color: '#EC4899', soon: true },
+    { id: 'radar', title: 'Leitura do Radar', description: 'Leia e confirme uma novidade relevante', xp: 5, icon: 'radar', color: colors.purple, done: (d?.radar ?? []).length > 0 && (d?.radar ?? []).every((r) => r.read), onPress: go('/radar' as Href) },
+    { id: 'swot', title: 'Eu me conheço', description: d?.swotVersion != null ? 'Revise sua SWOT quando algo mudar' : 'Diagnóstico SWOT pessoal', xp: 60, icon: 'compass-rose', color: '#EC4899', done: d?.swotVersion != null, onPress: go('/swot' as Href) },
   ].sort((a, b) => Number(Boolean(a.done)) - Number(Boolean(b.done)));
 
   const unlocked = ACHIEVEMENTS.filter((a) => d?.unlockedCodes.includes(a.code));
@@ -150,7 +150,7 @@ export default function Inicio() {
           {!onboarded && d && <StartCard onPress={go('/onboarding')} />}
 
           {onboarded && (
-            <Animated.View entering={FadeInDown.springify()} style={styles.week}>
+            <Animated.View entering={FadeInDown.duration(260)} style={styles.week}>
               <Text style={styles.weekTitle}>📊 Sua semana</Text>
               <View style={styles.weekRow}>
                 <WeekStat value={`+${week.xp}`} label="XP" />
@@ -218,7 +218,12 @@ export default function Inicio() {
             <MissionCard key={m.id} mission={m} index={i} />
           ))}
 
-          <SectionTitle icon="radar" title="Radar Impulsionar" />
+          <View style={styles.sectionRow}>
+            <SectionTitle icon="radar" title="Radar Impulsionar" />
+            <Text style={styles.seeAll} onPress={go('/radar' as Href)}>
+              Ver tudo
+            </Text>
+          </View>
           {(d?.radar ?? []).length === 0 ? (
             <View style={[styles.goal, styles.dashed]}>
               <MaterialCommunityIcons name="newspaper-variant-multiple-outline" size={28} color={colors.muted} />
@@ -227,7 +232,7 @@ export default function Inicio() {
               </Text>
             </View>
           ) : (
-            d!.radar.map((item, i) => <RadarCard key={item.id} item={item} index={i} onAction={(a) => radarAction(item.id, a)} />)
+            d!.radar.slice(0, 3).map((item, i) => <RadarCard key={item.id} item={item} index={i} onAction={(a) => radarAction(item.id, a)} />)
           )}
 
           <View style={styles.sectionRow}>
@@ -241,7 +246,7 @@ export default function Inicio() {
           ) : (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingRight: 20 }}>
               {unlocked.map((b, i) => (
-                <Animated.View key={b.code} entering={FadeInRight.delay(80 * i).springify()}>
+                <Animated.View key={b.code} entering={FadeInRight.delay(80 * i).duration(260)}>
                   <PressableScale style={styles.badge} onPress={go('/carteira')}>
                     <LinearGradient colors={['#FDE68A', colors.gold]} style={styles.badgeCircle}>
                       <MaterialCommunityIcons name={b.icon as never} size={30} color={colors.deepOcean} />
@@ -278,7 +283,7 @@ function StartCard({ onPress }: { onPress: () => void }) {
   }, [reduce, s]);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: s.value }] }));
   return (
-    <Animated.View entering={FadeInDown.springify()} style={[style, { marginBottom: 8 }]}>
+    <Animated.View entering={FadeInDown.duration(260)} style={[style, { marginBottom: 8 }]}>
       <PressableScale haptic onPress={onPress} accessibilityRole="button" accessibilityLabel="Começar minha jornada">
         <LinearGradient colors={[colors.growthLight, colors.growthDark]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.start}>
           <Text style={{ fontSize: 40 }}>🚀</Text>
@@ -295,7 +300,7 @@ function StartCard({ onPress }: { onPress: () => void }) {
 
 function QuickAction({ i, icon, label, sub, colors: c, onPress }: { i: number; icon: string; label: string; sub: string; colors: readonly [string, string]; onPress: () => void }) {
   return (
-    <Animated.View entering={FadeInDown.delay(60 * i).springify()} style={{ width: '48%' }}>
+    <Animated.View entering={FadeInDown.delay(60 * i).duration(260)} style={{ width: '48%' }}>
       <PressableScale haptic onPress={onPress} style={styles.quick} accessibilityLabel={label}>
         <LinearGradient colors={c} style={styles.quickIcon}>
           <MaterialCommunityIcons name={icon as never} size={24} color={colors.white} />

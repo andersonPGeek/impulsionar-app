@@ -1,7 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
+import Animated, { FadeInDown, FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { brandGradient, colors, fonts, radius, shadow } from '@/theme';
@@ -16,7 +16,7 @@ export function WorldScreen({ title, subtitle, icon, items }: { title: string; s
     <ScrollView style={{ flex: 1, backgroundColor: colors.soft }} contentContainerStyle={{ paddingBottom: 40 }}>
       <LinearGradient colors={brandGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.hero, { paddingTop: insets.top + 24 }]}>
         <FloatingParticles count={10} height={220} />
-        <Animated.View entering={ZoomIn.springify().damping(10)} style={styles.heroIcon}>
+        <Animated.View entering={FadeIn.duration(260)} style={styles.heroIcon}>
           <MaterialCommunityIcons name={icon as never} size={40} color={colors.deepOcean} />
         </Animated.View>
         <Text style={styles.title}>{title}</Text>
@@ -24,7 +24,7 @@ export function WorldScreen({ title, subtitle, icon, items }: { title: string; s
       </LinearGradient>
       <View style={{ padding: 20 }}>
         {items.map((it, i) => (
-          <Animated.View key={it.title} entering={FadeInDown.delay(100 * i).springify()} style={styles.node}>
+          <Animated.View key={it.title} entering={FadeInDown.delay(50 * i).duration(260)} style={styles.node}>
             <View style={styles.nodeDot}>
               <MaterialCommunityIcons name={it.icon as never} size={24} color={colors.white} />
             </View>

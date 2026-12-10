@@ -20,7 +20,7 @@ export type Mission = {
 /** Cartão de missão: entra em cascata; concluídas ficam com check. */
 export function MissionCard({ mission, index }: { mission: Mission; index: number }) {
   return (
-    <Animated.View entering={FadeInDown.delay(90 * index).springify().damping(14)}>
+    <Animated.View entering={FadeInDown.delay(90 * index).duration(260)}>
       <PressableScale
         haptic={!mission.done}
         onPress={mission.done ? undefined : mission.onPress}

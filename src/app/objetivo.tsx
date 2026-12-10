@@ -49,7 +49,7 @@ export default function Objetivo() {
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.soft }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 32 }} keyboardShouldPersistTaps="handled">
         <ScreenHeader title={g ? 'Meu objetivo' : 'Defina seu norte'} subtitle={g ? 'Ajuste seu objetivo quando quiser.' : 'Aonde você quer chegar? Vale +50 XP.'} />
-        <Animated.View entering={FadeInDown.springify()} style={styles.body}>
+        <Animated.View entering={FadeInDown.duration(260)} style={styles.body}>
           <Field label="Meu objetivo de carreira" icon="flag-variant" placeholder="Ex.: Ser promovido(a) a coordenador(a)" value={title} onChangeText={setTitle} />
           <View style={styles.chips}>
             {IDEIAS.map((i) => (

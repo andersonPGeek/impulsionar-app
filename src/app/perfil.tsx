@@ -47,7 +47,7 @@ export default function Perfil() {
     <ScrollView style={{ flex: 1, backgroundColor: colors.soft }} contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}>
       <ScreenHeader title="Meu perfil" />
       <View style={styles.body}>
-        <Animated.View entering={FadeInDown.springify()} style={styles.card}>
+        <Animated.View entering={FadeInDown.duration(260)} style={styles.card}>
           <PressableScale haptic onPress={() => router.push('/avatar')} style={{ alignItems: 'center' }} accessibilityLabel="Trocar avatar">
             <Avatar archetype={av?.archetype} tone={av?.tone} size={110} animated />
             <View style={styles.editBadge}>

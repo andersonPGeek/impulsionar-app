@@ -10,6 +10,7 @@ import {
   type JournalInput,
   type OnboardingInput,
   type RadarActionType,
+  type SwotInput,
   type Unlocked,
   traduz,
 } from './backend';
@@ -27,6 +28,7 @@ type GameState = {
   setGoal: (i: GoalInput) => Promise<AwardResult>;
   addJournal: (i: JournalInput) => Promise<AwardResult>;
   radarAction: (id: string, a: RadarActionType) => Promise<AwardResult>;
+  saveSwot: (i: SwotInput) => Promise<AwardResult>;
   setAvatar: (avatar: string) => Promise<void>;
   /** Fila de celebrações: uma por vez, sem animações concorrentes (spec 5.5). */
   celebration: Unlocked | null;
@@ -113,6 +115,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       setGoal: (i) => run(() => backend.setGoal(i)),
       addJournal: (i) => run(() => backend.addJournal(i)),
       radarAction: (id, a) => run(() => backend.radarAction(id, a)),
+      saveSwot: (i) => run(() => backend.saveSwot(i)),
       setAvatar: async (avatar) => {
         try {
           await backend.setAvatar(avatar);

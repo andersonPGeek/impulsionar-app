@@ -67,7 +67,7 @@ export default function Diario() {
         renderItem={({ item, index }) => {
           const k = kindInfo(item.kind);
           return (
-            <Animated.View entering={FadeInDown.delay(Math.min(index, 8) * 50).springify()} style={styles.card}>
+            <Animated.View entering={FadeInDown.delay(Math.min(index, 8) * 50).duration(260)} style={styles.card}>
               <View style={styles.row}>
                 <View style={[styles.icon, { backgroundColor: k.color + '22' }]}>
                   <MaterialCommunityIcons name={k.icon as never} size={20} color={k.color} />

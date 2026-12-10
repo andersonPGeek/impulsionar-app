@@ -17,7 +17,7 @@ export function Avatar({ archetype, tone = 0, size = 56, animated = false, ring 
   useEffect(() => {
     if (!animated || reduce) return;
     bob.value = withRepeat(
-      withSequence(withTiming(-2.5, { duration: 900, easing: Easing.inOut(Easing.sin) }), withTiming(0, { duration: 900, easing: Easing.inOut(Easing.sin) })),
+      withSequence(withTiming(-1.5, { duration: 1600, easing: Easing.inOut(Easing.sin) }), withTiming(0, { duration: 1600, easing: Easing.inOut(Easing.sin) })),
       -1,
     );
   }, [animated, reduce, bob]);
