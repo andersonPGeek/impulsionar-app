@@ -22,8 +22,9 @@ Escaneie o QR Code com o app **Expo Go** (Android/iOS). Sem o `.env.local` o app
    ```
    ⚠️ Nunca use a `service_role` no app: tudo que começa com `EXPO_PUBLIC_` vai dentro do aplicativo.
 3. Crie as tabelas rodando, **nesta ordem**, os arquivos de `supabase/migrations/` no **SQL Editor** do Supabase (ou `npx supabase db push` com a CLI vinculada ao projeto):
-   1. `20261210000000_fundacao_gamificacao.sql`
-   2. `20261210010000_home_jornada.sql`
+   1. `20261210230214_fundacao_gamificacao.sql`
+   2. `20261210230252_home_jornada.sql`
+   3. `20261210230305_revoke_handle_new_user.sql`
 4. Em **Authentication → Providers → Email**, deixe o login por e-mail ativo. Para testar rápido, dá para desligar "Confirm email".
 
 ## Estrutura
