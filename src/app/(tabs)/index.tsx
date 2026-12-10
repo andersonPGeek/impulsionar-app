@@ -161,7 +161,7 @@ export default function Inicio() {
             <QuickAction i={2} icon="school" label="Formação" sub="Feche gaps" colors={['#60A5FA', '#2563EB']} onPress={go('/formacao')} />
             <QuickAction i={3} icon="briefcase-variant" label="Vagas" sub="Oportunidades" colors={[colors.gold, colors.goldDark]} onPress={go('/oportunidades')} />
           </View>
-          <PressableScale onPress={go('/diario')} style={styles.linkRow}>
+          <PressableScale onPress={go('/diario' as Href)} style={styles.linkRow}>
             <MaterialCommunityIcons name="history" size={18} color={colors.deepOcean} />
             <Text style={styles.linkText}>Ver meu diário ({journalCount} registros)</Text>
           </PressableScale>
