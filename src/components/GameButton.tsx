@@ -64,7 +64,7 @@ const styles = StyleSheet.create({
   face: {
     borderRadius: radius.lg,
     paddingVertical: 16,
-    paddingHorizontal: 24,
+    paddingHorizontal: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },

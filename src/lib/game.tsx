@@ -27,6 +27,7 @@ type GameState = {
   setGoal: (i: GoalInput) => Promise<AwardResult>;
   addJournal: (i: JournalInput) => Promise<AwardResult>;
   radarAction: (id: string, a: RadarActionType) => Promise<AwardResult>;
+  setAvatar: (avatar: string) => Promise<void>;
   /** Fila de celebrações: uma por vez, sem animações concorrentes (spec 5.5). */
   celebration: Unlocked | null;
   dismissCelebration: () => void;
@@ -112,6 +113,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
       setGoal: (i) => run(() => backend.setGoal(i)),
       addJournal: (i) => run(() => backend.addJournal(i)),
       radarAction: (id, a) => run(() => backend.radarAction(id, a)),
+      setAvatar: async (avatar) => {
+        try {
+          await backend.setAvatar(avatar);
+        } catch (e) {
+          throw new Error(traduz(e instanceof Error ? e.message : String(e)));
+        }
+        await reload();
+      },
       celebration: queue[0] ?? null,
       dismissCelebration: () => {
         const current = queue[0];

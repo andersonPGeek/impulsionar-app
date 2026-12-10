@@ -2,7 +2,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   FadeIn,
@@ -17,6 +17,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Avatar } from '@/components/Avatar';
 import { FloatingParticles } from '@/components/FloatingParticles';
 import { JourneyMap, type JourneyStep } from '@/components/JourneyMap';
 import { MissionCard, type Mission } from '@/components/MissionCard';
@@ -24,6 +25,8 @@ import { PressableScale } from '@/components/PressableScale';
 import { RadarCard } from '@/components/RadarCard';
 import { XPBar } from '@/components/XPBar';
 import { XpGain } from '@/components/XpGain';
+import { XpHistorySheet } from '@/components/XpHistorySheet';
+import { parseAvatar } from '@/game/avatars';
 import { ACHIEVEMENTS } from '@/game/catalog';
 import { useGame } from '@/lib/game';
 import { useSession } from '@/lib/session';
@@ -33,8 +36,10 @@ const HORIZON: Record<string, string> = { '6_meses': 'em 6 meses', '1_ano': 'em 
 
 export default function Inicio() {
   const insets = useSafeAreaInsets();
-  const { demo, signOut } = useSession();
+  const { demo } = useSession();
   const { dashboard, loading, error, reload, lastGain, radarAction } = useGame();
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [openedAt] = useState(() => Date.now());
 
   if (loading && !dashboard) {
     return (
@@ -73,6 +78,17 @@ export default function Inicio() {
   ].sort((a, b) => Number(Boolean(a.done)) - Number(Boolean(b.done)));
 
   const unlocked = ACHIEVEMENTS.filter((a) => d?.unlockedCodes.includes(a.code));
+  const av = parseAvatar(profile?.avatar);
+
+  // Resumo da semana (F17): últimos 7 dias.
+  const weekAgo = openedAt - 7 * 24 * 3600 * 1000;
+  const weekEvents = (d?.xpEvents ?? []).filter((e) => new Date(e.createdAt).getTime() >= weekAgo);
+  const week = {
+    xp: weekEvents.reduce((t, e) => t + e.xp, 0),
+    diario: weekEvents.filter((e) => e.ruleCode === 'registro_diario_portfolio').length,
+    leituras: weekEvents.filter((e) => e.ruleCode === 'leitura_relevante').length,
+    conquistas: (d?.unlocked ?? []).filter((u) => new Date(u.unlockedAt).getTime() >= weekAgo).length,
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.soft }}>
@@ -84,9 +100,17 @@ export default function Inicio() {
         <LinearGradient colors={nightGradient} style={[styles.hero, { paddingTop: insets.top + 16 }]}>
           <FloatingParticles count={12} height={280} />
           <View style={styles.topRow}>
+            <PressableScale haptic onPress={go(av ? '/perfil' : '/avatar')} accessibilityLabel={av ? 'Meu perfil' : 'Escolher avatar'} style={{ marginRight: 12 }}>
+              <Avatar archetype={av?.archetype} tone={av?.tone} size={56} animated ring={colors.growth} />
+              {!av && (
+                <View style={styles.avatarPlus}>
+                  <MaterialCommunityIcons name="plus" size={14} color={colors.white} />
+                </View>
+              )}
+            </PressableScale>
             <View style={{ flex: 1, marginRight: 8 }}>
-              <Text style={styles.hello} numberOfLines={1}>
-                Olá, {first}! 👋
+              <Text style={styles.hello} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+                Olá, {first}!
               </Text>
               <Text style={styles.helloSub} numberOfLines={1}>
                 {profile?.jobTitle ? `${profile.jobTitle}${profile.area ? ` · ${profile.area}` : ''}` : 'Pronto para a missão de hoje?'}
@@ -94,15 +118,19 @@ export default function Inicio() {
             </View>
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
               <StreakChip days={profile?.streakDays ?? 0} />
-              <PressableScale haptic onPress={signOut} accessibilityLabel="Sair" style={styles.avatar}>
-                <MaterialCommunityIcons name="logout" size={20} color={colors.white} />
+              <PressableScale haptic onPress={go('/perfil')} accessibilityLabel="Perfil e configurações" style={styles.avatar}>
+                <MaterialCommunityIcons name="cog-outline" size={20} color={colors.white} />
               </PressableScale>
             </View>
           </View>
-          <View style={styles.xpCard}>
+          <PressableScale haptic onPress={() => setHistoryOpen(true)} scaleTo={0.98} accessibilityLabel="Ver de onde veio meu XP" style={styles.xpCard}>
             <XPBar xp={profile?.xp ?? 0} dark />
+            <View style={styles.xpHint}>
+              <Text style={styles.xpHintText}>Ver de onde veio meu XP</Text>
+              <MaterialCommunityIcons name="chevron-right" size={16} color={colors.growthLight} />
+            </View>
             <XpGain gain={lastGain} />
-          </View>
+          </PressableScale>
         </LinearGradient>
 
         <View style={styles.body}>
@@ -120,6 +148,25 @@ export default function Inicio() {
           )}
 
           {!onboarded && d && <StartCard onPress={go('/onboarding')} />}
+
+          {onboarded && (
+            <Animated.View entering={FadeInDown.springify()} style={styles.week}>
+              <Text style={styles.weekTitle}>📊 Sua semana</Text>
+              <View style={styles.weekRow}>
+                <WeekStat value={`+${week.xp}`} label="XP" />
+                <WeekStat value={String(week.diario)} label="registros" />
+                <WeekStat value={String(week.leituras)} label="leituras" />
+                <WeekStat value={String(week.conquistas)} label="conquistas" />
+              </View>
+              <Text style={styles.weekText}>
+                {week.xp === 0
+                  ? 'Semana começando! Uma missão rápida já coloca você em movimento.'
+                  : week.xp >= 100
+                    ? 'Semana forte! Você está construindo sua trajetória com consistência. 💪'
+                    : 'Bom ritmo! Mais um registro no diário esta semana faz diferença.'}
+              </Text>
+            </Animated.View>
+          )}
 
           <SectionTitle icon="map-legend" title="Mapa da jornada" />
           {next && (
@@ -209,6 +256,16 @@ export default function Inicio() {
           )}
         </View>
       </ScrollView>
+      <XpHistorySheet visible={historyOpen} onClose={() => setHistoryOpen(false)} xp={profile?.xp ?? 0} events={d?.xpEvents ?? []} />
+    </View>
+  );
+}
+
+function WeekStat({ value, label }: { value: string; label: string }) {
+  return (
+    <View style={{ alignItems: 'center', flex: 1 }}>
+      <Text style={styles.weekValue}>{value}</Text>
+      <Text style={styles.weekLabel}>{label}</Text>
     </View>
   );
 }
@@ -279,10 +336,19 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   hero: { paddingHorizontal: 20, paddingBottom: 28, borderBottomLeftRadius: 32, borderBottomRightRadius: 32, overflow: 'hidden' },
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-  hello: { fontFamily: fonts.heading, fontSize: 22, color: colors.white },
+  hello: { fontFamily: fonts.heading, fontSize: 21, color: colors.white },
   helloSub: { fontFamily: fonts.body, fontSize: 14, color: 'rgba(255,255,255,0.8)', marginTop: 2 },
   avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center' },
   xpCard: { backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: radius.lg, padding: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)' },
+  avatarPlus: { position: 'absolute', right: -2, bottom: -2, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.growth, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.deepOcean },
+  xpHint: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', marginTop: 6 },
+  xpHintText: { fontFamily: fonts.bodySemi, fontSize: 12, color: colors.growthLight },
+  week: { backgroundColor: colors.white, borderRadius: radius.lg, padding: 16, marginBottom: 4, ...shadow.card },
+  weekTitle: { fontFamily: fonts.heading, fontSize: 16, color: colors.deepOcean },
+  weekRow: { flexDirection: 'row', marginTop: 12 },
+  weekValue: { fontFamily: fonts.heading, fontSize: 20, color: colors.growthDark },
+  weekLabel: { fontFamily: fonts.body, fontSize: 11, color: colors.muted },
+  weekText: { fontFamily: fonts.body, fontSize: 13, color: colors.textSoft, marginTop: 10, lineHeight: 19 },
   streak: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(251,191,36,0.2)', paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill },
   streakText: { fontFamily: fonts.heading, color: colors.gold, fontSize: 16 },
   body: { padding: 20 },

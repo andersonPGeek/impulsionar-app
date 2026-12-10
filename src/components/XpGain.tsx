@@ -28,7 +28,7 @@ const styles = StyleSheet.create({
   text: {
     position: 'absolute',
     right: 16,
-    top: 40,
+    top: 64,
     fontFamily: fonts.heading,
     fontSize: 22,
     color: colors.gold,

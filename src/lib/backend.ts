@@ -13,7 +13,10 @@ export type Profile = {
   jobTitle: string | null;
   situation: Situation | null;
   onboarded: boolean;
+  avatar: string | null;
 };
+export type XpEvent = { id: string; ruleCode: string; description: string; xp: number; createdAt: string };
+export type UnlockedInfo = { id: string; code: string; unlockedAt: string; verificationCode: string | null };
 export type Goal = { id: string; title: string; targetRole: string | null; horizon: Horizon | null; motivation: string | null };
 export type JournalEntry = {
   id: string;
@@ -47,6 +50,8 @@ export type Dashboard = {
   journalCount: number;
   readsCount: number;
   unlockedCodes: string[];
+  unlocked: UnlockedInfo[];
+  xpEvents: XpEvent[];
   radar: RadarItem[];
 };
 
@@ -71,6 +76,7 @@ export interface Backend {
   listJournal(search?: string): Promise<JournalEntry[]>;
   radarAction(itemId: string, action: RadarActionType): Promise<AwardResult>;
   touchActivity(): Promise<void>;
+  setAvatar(avatar: string): Promise<void>;
   pendingCelebrations(): Promise<Unlocked[]>;
   markCelebrated(id: string): Promise<void>;
 }
@@ -120,16 +126,18 @@ export const supabaseBackend: Backend = {
     if (!uid) throw new Error('Sua sessão expirou. Saia e entre de novo.');
 
     const profileQuery = () =>
-      db.from('profiles').select('display_name, xp_total, streak_days, area, job_title, career_situation, onboarding_completed_at').eq('id', uid).maybeSingle();
+      db.from('profiles').select('display_name, xp_total, streak_days, area, job_title, career_situation, onboarding_completed_at, avatar').eq('id', uid).maybeSingle();
 
-    const [profileFirst, goal, journal, achievements, items, interactions] = await Promise.all([
+    const [profileFirst, goal, journal, achievements, items, interactions, events] = await Promise.all([
       profileQuery(),
       db.from('career_goals').select('id, title, target_role, horizon, motivation').eq('user_id', uid).eq('status', 'ativo').maybeSingle(),
       db.from('journal_entries').select('id', { count: 'exact', head: true }).eq('user_id', uid),
-      db.from('user_achievements').select('achievement_code').eq('user_id', uid),
+      db.from('user_achievements').select('id, achievement_code, unlocked_at, verification_code').eq('user_id', uid).order('unlocked_at'),
       db.from('radar_items').select('id, title, summary, why_it_matters, source_name, url, published_at').order('published_at', { ascending: false }).limit(30),
       db.from('radar_interactions').select('item_id, saved, dismissed, read_confirmed_at').eq('user_id', uid),
+      db.from('xp_events').select('id, rule_code, xp, created_at, xp_rules(description)').eq('user_id', uid).order('created_at', { ascending: false }).limit(300),
     ]);
+    const ach = check(achievements) as Row[];
 
     let p = check(profileFirst);
     if (!p) {
@@ -165,11 +173,20 @@ export const supabaseBackend: Backend = {
         jobTitle: p.job_title,
         situation: p.career_situation,
         onboarded: Boolean(p.onboarding_completed_at),
+        avatar: p.avatar ?? null,
       },
       goal: g ? { id: g.id, title: g.title, targetRole: g.target_role, horizon: g.horizon, motivation: g.motivation } : null,
       journalCount: journal.count ?? 0,
       readsCount: [...inter.values()].filter((i) => i.read_confirmed_at).length,
-      unlockedCodes: (check(achievements) as Row[]).map((a) => a.achievement_code as string),
+      unlockedCodes: ach.map((a) => a.achievement_code as string),
+      unlocked: ach.map((a) => ({ id: a.id, code: a.achievement_code, unlockedAt: a.unlocked_at, verificationCode: a.verification_code })),
+      xpEvents: (check(events) as Row[]).map((e) => ({
+        id: e.id,
+        ruleCode: e.rule_code,
+        description: e.xp_rules?.description ?? e.rule_code,
+        xp: e.xp,
+        createdAt: e.created_at,
+      })),
       radar,
     };
   },
@@ -241,6 +258,12 @@ export const supabaseBackend: Backend = {
     await sb().rpc('touch_activity');
   },
 
+  async setAvatar(avatar) {
+    const db = sb();
+    const { data } = await db.auth.getUser();
+    check(await db.from('profiles').update({ avatar }).eq('id', data.user?.id ?? ''));
+  },
+
   async pendingCelebrations() {
     const rows: Row[] = check(await sb().from('user_achievements').select('id, achievement_code').is('celebrated_at', null).order('unlocked_at'));
     return rows.flatMap((r: Row) => {
@@ -298,18 +321,28 @@ export function createDemoBackend(): Backend {
       jobTitle: null,
       situation: null,
       onboarded: false,
+      avatar: null,
     } as Profile,
     goal: null as Goal | null,
     journal: [] as JournalEntry[],
-    unlocked: [] as { id: string; code: string; celebrated: boolean }[],
+    unlocked: [] as { id: string; code: string; celebrated: boolean; unlockedAt: string }[],
+    events: [] as XpEvent[],
     radar: EXAMPLE_RADAR.map((r) => ({ ...r, dismissed: false })),
     xpSources: new Set<string>(),
   };
 
+  const RULES: Record<number, [string, string]> = {
+    [XP.onboarding]: ['onboarding_essencial', 'Concluir onboarding essencial'],
+    [XP.objetivo]: ['objetivo_definido', 'Definir objetivo de carreira'],
+    [XP.diario]: ['registro_diario_portfolio', 'Confirmar registro relevante de diário/portfólio'],
+    [XP.leitura]: ['leitura_relevante', 'Confirmar leitura relevante'],
+  };
   const award = (source: string, amount: number) => {
     if (state.xpSources.has(source)) return 0;
     state.xpSources.add(source);
     state.profile.xp += amount;
+    const [ruleCode, description] = RULES[amount] ?? ['outro', 'Atividade'];
+    state.events.unshift({ id: nextId(), ruleCode, description, xp: amount, createdAt: new Date().toISOString() });
     return amount;
   };
   const unlock = (code: string): Unlocked[] => {
@@ -317,7 +350,7 @@ export function createDemoBackend(): Backend {
     const a = achievementByCode(code);
     if (!a) return [];
     const id = nextId();
-    state.unlocked.push({ id, code, celebrated: false });
+    state.unlocked.push({ id, code, celebrated: false, unlockedAt: new Date().toISOString() });
     return [{ id, code, name: a.name, criterion: a.criterion, icon: a.icon }];
   };
 
@@ -329,6 +362,8 @@ export function createDemoBackend(): Backend {
         journalCount: state.journal.length,
         readsCount: state.radar.filter((r) => r.read).length,
         unlockedCodes: state.unlocked.map((u) => u.code),
+        unlocked: state.unlocked.map((u) => ({ id: u.id, code: u.code, unlockedAt: u.unlockedAt, verificationCode: null })),
+        xpEvents: [...state.events],
         radar: state.radar.filter((r) => !r.dismissed).map(({ dismissed: _d, ...r }) => r),
       };
     },
@@ -374,6 +409,9 @@ export function createDemoBackend(): Backend {
       return { xp: 0, unlocked: [] };
     },
     async touchActivity() {},
+    async setAvatar(avatar) {
+      state.profile.avatar = avatar;
+    },
     async pendingCelebrations() {
       return [];
     },
