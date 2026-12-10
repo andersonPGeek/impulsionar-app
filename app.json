@@ -37,7 +37,8 @@
           "resizeMode": "contain",
           "backgroundColor": "#F6F6F9"
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "scheme": "impulsionar",
     "experiments": {
