@@ -60,7 +60,7 @@ export function JourneyMap({ steps }: { steps: JourneyStep[] }) {
 }
 
 const styles = StyleSheet.create({
-  row: { paddingVertical: 14, paddingHorizontal: 4, alignItems: 'flex-start' },
+  row: { paddingVertical: 18, paddingHorizontal: 14, alignItems: 'flex-start' },
   stepWrap: { flexDirection: 'row', alignItems: 'flex-start' },
   line: { width: 26, height: 6, borderRadius: 3, backgroundColor: colors.border, marginTop: 27 },
   node: {

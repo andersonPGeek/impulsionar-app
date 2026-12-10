@@ -11,6 +11,7 @@ import {
   type OnboardingInput,
   type RadarActionType,
   type Unlocked,
+  traduz,
 } from './backend';
 import { useSession } from './session';
 
@@ -85,7 +86,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   const run = useCallback(
     async (fn: () => Promise<AwardResult>) => {
-      const res = await fn();
+      let res: AwardResult;
+      try {
+        res = await fn();
+      } catch (e) {
+        throw new Error(traduz(e instanceof Error ? e.message : String(e)));
+      }
       if (res.xp > 0) setLastGain({ amount: res.xp, key: ++gainKey.current });
       if (res.unlocked.length) setQueue((q) => [...q, ...res.unlocked.filter((u) => !q.some((x) => x.id === u.id))]);
       await reload();
@@ -117,6 +123,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
   );
 
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>;
+}
+
+/** Recria o estado do jogo ao trocar de conta ou entrar/sair do modo demo (nada de dados velhos na tela). */
+export function GameScope({ children }: { children: ReactNode }) {
+  const { demo, session } = useSession();
+  return <GameProvider key={demo ? 'demo' : (session?.user.id ?? 'anon')}>{children}</GameProvider>;
 }
 
 export function useGame() {

@@ -89,11 +89,22 @@ function check(res: { data: unknown; error: { message: string } | null }): Row {
   return res.data;
 }
 
-function traduz(msg: string) {
-  if (/relation .* does not exist|Could not find the table|schema cache/i.test(msg))
-    return 'As tabelas ainda não foram criadas no Supabase. Rode as migrations da pasta supabase/migrations.';
-  if (/Could not find the function/i.test(msg)) return 'Banco desatualizado: rode a migration mais recente no Supabase.';
+export function traduz(msg: string) {
+  if (/Could not find the function/i.test(msg)) return 'O servidor está desatualizado. Tente de novo em instantes.';
+  if (/relation .* does not exist|Could not find the table|schema cache/i.test(msg)) return 'O servidor ainda está sendo configurado. Tente de novo em instantes.';
+  if (/foreign key constraint .*user_id|Cannot coerce the result to a single JSON object/i.test(msg))
+    return 'Não encontramos seu perfil. Feche e abra o app; se continuar, saia e entre de novo.';
+  if (/Failed to fetch|Network request failed|fetch failed|NetworkError/i.test(msg)) return 'Sem conexão com o servidor. Verifique sua internet.';
+  if (/JWT expired|invalid JWT|Auth session missing|refresh token/i.test(msg)) return 'Sua sessão expirou. Saia e entre de novo.';
+  if (/violates check constraint/i.test(msg)) return 'Algum campo está com um valor inválido. Revise e tente de novo.';
+  if (/row-level security/i.test(msg)) return 'Você não tem permissão para fazer isso.';
   return msg;
+}
+
+/** Cria o perfil se a conta ainda não tiver (contas antigas). Ignora se a RPC ainda não existir. */
+async function ensureProfile() {
+  const { error } = await sb().rpc('ensure_profile');
+  if (error && !/Could not find the function/i.test(error.message)) throw new Error(traduz(error.message));
 }
 
 function toAward(data: unknown): AwardResult {
@@ -106,10 +117,13 @@ export const supabaseBackend: Backend = {
     const db = sb();
     const { data: auth } = await db.auth.getUser();
     const uid = auth.user?.id;
-    if (!uid) throw new Error('Sessão expirada. Entre novamente.');
+    if (!uid) throw new Error('Sua sessão expirou. Saia e entre de novo.');
 
-    const [profile, goal, journal, achievements, items, interactions] = await Promise.all([
-      db.from('profiles').select('display_name, xp_total, streak_days, area, job_title, career_situation, onboarding_completed_at').eq('id', uid).single(),
+    const profileQuery = () =>
+      db.from('profiles').select('display_name, xp_total, streak_days, area, job_title, career_situation, onboarding_completed_at').eq('id', uid).maybeSingle();
+
+    const [profileFirst, goal, journal, achievements, items, interactions] = await Promise.all([
+      profileQuery(),
       db.from('career_goals').select('id, title, target_role, horizon, motivation').eq('user_id', uid).eq('status', 'ativo').maybeSingle(),
       db.from('journal_entries').select('id', { count: 'exact', head: true }).eq('user_id', uid),
       db.from('user_achievements').select('achievement_code').eq('user_id', uid),
@@ -117,7 +131,12 @@ export const supabaseBackend: Backend = {
       db.from('radar_interactions').select('item_id, saved, dismissed, read_confirmed_at').eq('user_id', uid),
     ]);
 
-    const p = check(profile);
+    let p = check(profileFirst);
+    if (!p) {
+      await ensureProfile();
+      p = check(await profileQuery());
+      if (!p) throw new Error(traduz('Cannot coerce the result to a single JSON object'));
+    }
     const g = check(goal);
     if (journal.error) throw new Error(traduz(journal.error.message));
     const inter = new Map<string, Row>((check(interactions) as Row[]).map((i) => [i.item_id as string, i]));
@@ -218,6 +237,7 @@ export const supabaseBackend: Backend = {
   },
 
   async touchActivity() {
+    await ensureProfile();
     await sb().rpc('touch_activity');
   },
 

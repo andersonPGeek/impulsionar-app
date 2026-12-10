@@ -8,7 +8,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { CelebrationOverlay } from '@/components/CelebrationOverlay';
-import { GameProvider } from '@/lib/game';
+import { GameScope } from '@/lib/game';
 import { SessionProvider, useSession } from '@/lib/session';
 import { colors } from '@/theme';
 
@@ -55,10 +55,10 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <SessionProvider>
           <StatusBar style="auto" />
-          <GameProvider>
+          <GameScope>
             <RootNavigator />
             <CelebrationOverlay />
-          </GameProvider>
+          </GameScope>
         </SessionProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
