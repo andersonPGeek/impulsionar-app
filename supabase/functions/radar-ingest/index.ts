@@ -99,9 +99,9 @@ Deno.serve(async (req) => {
   const minDate = Date.now() - MAX_AGE_DAYS * 86400_000;
   const report: Record<string, number | string> = {};
 
-  for (const s of (sources ?? []) as Source[]) {
+  const ingest = async (s: Source) => {
     try {
-      const res = await fetch(s.feed_url, { headers: { 'user-agent': 'ImpulsionAR-Radar/1.0 (+rss reader)' }, signal: AbortSignal.timeout(15000) });
+      const res = await fetch(s.feed_url, { headers: { 'user-agent': 'ImpulsionAR-Radar/1.0 (+rss reader)' }, signal: AbortSignal.timeout(8000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const items = parseFeed(await res.text());
       const rows = items
@@ -147,6 +147,12 @@ Deno.serve(async (req) => {
       await db.from('radar_sources').update({ last_fetched_at: new Date().toISOString(), last_error: msg.slice(0, 500) }).eq('id', s.id);
       report[s.name] = `erro: ${msg}`;
     }
-  }
+  };
+
+  // Em paralelo, 5 fontes por vez, para caber no tempo limite da função.
+  const queue = [...((sources ?? []) as Source[])];
+  await Promise.all(Array.from({ length: 5 }, async () => {
+    for (let s = queue.shift(); s; s = queue.shift()) await ingest(s);
+  }));
   return Response.json({ ok: true, report });
 });
