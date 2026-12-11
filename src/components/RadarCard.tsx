@@ -8,10 +8,10 @@ import type { RadarActionType, RadarItem } from '@/lib/backend';
 import { colors, fonts, radius, shadow } from '@/theme';
 import { PressableScale } from './PressableScale';
 
-type Props = { item: RadarItem; index: number; onAction: (a: RadarActionType) => Promise<unknown> };
+type Props = { item: RadarItem; reason?: string | null; index: number; onAction: (a: RadarActionType) => Promise<unknown> };
 
 /** Item do Radar (F13) na Home: resumo, salvar, descartar e atalho para a tela de leitura (onde a leitura é confirmada). */
-export function RadarCard({ item, index, onAction }: Props) {
+export function RadarCard({ item, reason, index, onAction }: Props) {
   const [busy, setBusy] = useState(false);
   const act = async (a: RadarActionType) => {
     setBusy(true);
@@ -38,6 +38,11 @@ export function RadarCard({ item, index, onAction }: Props) {
             </View>
           )}
         </View>
+        {reason ? (
+          <Text style={styles.reason}>
+            <MaterialCommunityIcons name="target-variant" size={12} color={colors.purple} /> {reason}
+          </Text>
+        ) : null}
         <Text style={styles.title}>{item.title}</Text>
         <Text style={styles.summary} numberOfLines={2}>
           {item.summary}
@@ -72,6 +77,7 @@ const styles = StyleSheet.create({
   source: { fontFamily: fonts.bodyMedium, fontSize: 12, color: colors.muted },
   readTag: { flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: '#DCFCE7', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 99 },
   readText: { fontFamily: fonts.bodySemi, fontSize: 11, color: colors.growthDark },
+  reason: { fontFamily: fonts.bodySemi, fontSize: 11, color: colors.purple, marginTop: 6 },
   title: { fontFamily: fonts.headingBold, fontSize: 15, color: colors.deepOcean, marginTop: 6 },
   summary: { fontFamily: fonts.body, fontSize: 13, color: colors.textSoft, marginTop: 4, lineHeight: 19 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12 },

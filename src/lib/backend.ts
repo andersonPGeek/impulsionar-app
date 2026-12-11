@@ -14,7 +14,21 @@ export type Profile = {
   situation: Situation | null;
   onboarded: boolean;
   avatar: string | null;
+  radarTopics: string[];
 };
+export type MilestoneStatus = 'ativa' | 'pausada' | 'concluida';
+export type Milestone = {
+  id: string;
+  title: string;
+  criterion: string;
+  skill: string | null;
+  dueDate: string | null;
+  status: MilestoneStatus;
+  evidence: string | null;
+  completedAt: string | null;
+  createdAt: string;
+};
+export type MilestoneInput = { title: string; criterion: string; skill?: string; dueDate?: string | null };
 export type XpEvent = { id: string; ruleCode: string; description: string; xp: number; createdAt: string };
 export type UnlockedInfo = { id: string; code: string; unlockedAt: string; verificationCode: string | null };
 export type Goal = { id: string; title: string; targetRole: string | null; horizon: Horizon | null; motivation: string | null };
@@ -62,6 +76,7 @@ export type Dashboard = {
   xpEvents: XpEvent[];
   radar: RadarItem[];
   swotVersion: number | null;
+  milestones: { open: number; done: number };
 };
 
 export type OnboardingInput = { displayName: string; area: string; jobTitle: string; situation: Situation; prefs: { resumo_semanal: boolean; radar: boolean } };
@@ -89,6 +104,11 @@ export interface Backend {
   /** Todas as notícias recentes com o estado da pessoa (novas, salvas, lidas, descartadas). */
   listRadar(): Promise<RadarItem[]>;
   listSwot(): Promise<Swot[]>;
+  setRadarTopics(topics: string[]): Promise<void>;
+  listMilestones(): Promise<Milestone[]>;
+  addMilestone(input: MilestoneInput): Promise<void>;
+  setMilestoneStatus(id: string, status: 'ativa' | 'pausada' | 'remover'): Promise<void>;
+  completeMilestone(id: string, evidence: string): Promise<AwardResult>;
   saveSwot(input: SwotInput): Promise<AwardResult & { version: number }>;
   touchActivity(): Promise<void>;
   setAvatar(avatar: string): Promise<void>;
@@ -120,6 +140,10 @@ export function traduz(msg: string) {
   if (/violates check constraint/i.test(msg)) return 'Algum campo está com um valor inválido. Revise e tente de novo.';
   if (/row-level security/i.test(msg)) return 'Você não tem permissão para fazer isso.';
   if (/leitura não confirmada/i.test(msg)) return 'Abra a matéria completa e leia antes de confirmar a leitura.';
+  if (/conte em uma frase/i.test(msg)) return 'Conte em uma frase como você atingiu o critério de sucesso.';
+  if (/limite de metas abertas/i.test(msg)) return 'Você já tem 12 metas abertas. Conclua ou pause alguma antes de criar outra.';
+  if (/career_milestones_title_check/i.test(msg)) return 'O título da meta precisa ter de 3 a 120 caracteres.';
+  if (/career_milestones_success_criterion_check/i.test(msg)) return 'Descreva o critério de sucesso com pelo menos 5 caracteres.';
   if (/preencha ao menos um item/i.test(msg)) return 'Preencha ao menos um item em cada quadrante.';
   return msg;
 }
@@ -163,17 +187,18 @@ export const supabaseBackend: Backend = {
     if (!uid) throw new Error('Sua sessão expirou. Saia e entre de novo.');
 
     const profileQuery = () =>
-      db.from('profiles').select('display_name, xp_total, streak_days, area, job_title, career_situation, onboarding_completed_at, avatar').eq('id', uid).maybeSingle();
+      db.from('profiles').select('*').eq('id', uid).maybeSingle();
 
-    const [profileFirst, goal, journal, achievements, items, interactions, events, swot] = await Promise.all([
+    const [profileFirst, goal, journal, achievements, items, interactions, events, swot, milestones] = await Promise.all([
       profileQuery(),
       db.from('career_goals').select('id, title, target_role, horizon, motivation').eq('user_id', uid).eq('status', 'ativo').maybeSingle(),
       db.from('journal_entries').select('id', { count: 'exact', head: true }).eq('user_id', uid),
       db.from('user_achievements').select('id, achievement_code, unlocked_at, verification_code').eq('user_id', uid).order('unlocked_at'),
-      db.from('radar_items').select(RADAR_COLS).order('published_at', { ascending: false }).limit(30),
+      db.from('radar_items').select(RADAR_COLS).order('published_at', { ascending: false }).limit(120),
       db.from('radar_interactions').select('item_id, saved, dismissed, read_confirmed_at, opened_at, relevance').eq('user_id', uid),
       db.from('xp_events').select('id, rule_code, xp, created_at, xp_rules(description)').eq('user_id', uid).order('created_at', { ascending: false }).limit(300),
       db.from('personal_swot').select('version').eq('user_id', uid).order('version', { ascending: false }).limit(1),
+      db.from('career_milestones').select('status').eq('user_id', uid),
     ]);
     const ach = check(achievements) as Row[];
 
@@ -187,10 +212,7 @@ export const supabaseBackend: Backend = {
     if (journal.error) throw new Error(traduz(journal.error.message));
     const inter = new Map<string, Row>((check(interactions) as Row[]).map((i) => [i.item_id as string, i]));
 
-    const radar: RadarItem[] = (check(items) as Row[])
-      .map((it: Row) => toRadar(it, inter.get(it.id)))
-      .filter((it) => !it.dismissed)
-      .slice(0, 5);
+    const radar: RadarItem[] = (check(items) as Row[]).map((it: Row) => toRadar(it, inter.get(it.id)));
 
     return {
       profile: {
@@ -202,6 +224,7 @@ export const supabaseBackend: Backend = {
         situation: p.career_situation,
         onboarded: Boolean(p.onboarding_completed_at),
         avatar: p.avatar ?? null,
+        radarTopics: p.radar_topics ?? [],
       },
       goal: g ? { id: g.id, title: g.title, targetRole: g.target_role, horizon: g.horizon, motivation: g.motivation } : null,
       journalCount: journal.count ?? 0,
@@ -218,6 +241,12 @@ export const supabaseBackend: Backend = {
       radar,
       // A SWOT pode ainda não existir no servidor: nesse caso, só não mostra a versão.
       swotVersion: swot.error ? null : ((swot.data as Row[])[0]?.version ?? null),
+      milestones: milestones.error
+        ? { open: 0, done: 0 }
+        : {
+            open: (milestones.data as Row[]).filter((m) => m.status !== 'concluida').length,
+            done: (milestones.data as Row[]).filter((m) => m.status === 'concluida').length,
+          },
     };
   },
 
@@ -292,7 +321,7 @@ export const supabaseBackend: Backend = {
     const { data: auth } = await db.auth.getUser();
     const uid = auth.user?.id ?? '';
     const [items, interactions] = await Promise.all([
-      db.from('radar_items').select(RADAR_COLS).order('published_at', { ascending: false }).limit(60),
+      db.from('radar_items').select(RADAR_COLS).order('published_at', { ascending: false }).limit(200),
       db.from('radar_interactions').select('item_id, saved, dismissed, read_confirmed_at, opened_at, relevance').eq('user_id', uid),
     ]);
     const inter = new Map<string, Row>((check(interactions) as Row[]).map((i) => [i.item_id as string, i]));
@@ -319,6 +348,44 @@ export const supabaseBackend: Backend = {
       reflection: r.reflection ?? undefined,
       createdAt: r.created_at,
     }));
+  },
+
+  async setRadarTopics(topics) {
+    const db = sb();
+    const { data } = await db.auth.getUser();
+    check(await db.from('profiles').update({ radar_topics: topics }).eq('id', data.user?.id ?? ''));
+  },
+
+  async listMilestones() {
+    const rows = check(
+      await sb()
+        .from('career_milestones')
+        .select('id, title, success_criterion, skill, due_date, status, evidence, completed_at, created_at')
+        .order('created_at', { ascending: false }),
+    ) as Row[];
+    return rows.map((m) => ({
+      id: m.id,
+      title: m.title,
+      criterion: m.success_criterion,
+      skill: m.skill,
+      dueDate: m.due_date,
+      status: m.status,
+      evidence: m.evidence,
+      completedAt: m.completed_at,
+      createdAt: m.created_at,
+    }));
+  },
+
+  async addMilestone(i) {
+    check(await sb().rpc('add_milestone', { p_title: i.title, p_criterion: i.criterion, p_skill: i.skill ?? null, p_due: i.dueDate ?? null }));
+  },
+
+  async setMilestoneStatus(id, status) {
+    check(await sb().rpc('set_milestone_status', { p_id: id, p_status: status }));
+  },
+
+  async completeMilestone(id, evidence) {
+    return toAward(check(await sb().rpc('complete_milestone', { p_id: id, p_evidence: evidence })));
   },
 
   async saveSwot(i) {
@@ -360,7 +427,7 @@ export const supabaseBackend: Backend = {
 
 // ---------------------------------------------------------------- Demonstração (memória)
 
-const XP = { onboarding: 100, objetivo: 50, diario: 20, leitura: 5, swot: 60 };
+const XP = { onboarding: 100, objetivo: 50, diario: 20, leitura: 5, swot: 60, meta: 100 };
 
 const EXAMPLE_RADAR: RadarItem[] = [
   {
@@ -403,6 +470,7 @@ export function createDemoBackend(): Backend {
       situation: null,
       onboarded: false,
       avatar: null,
+      radarTopics: [],
     } as Profile,
     goal: null as Goal | null,
     journal: [] as JournalEntry[],
@@ -410,6 +478,7 @@ export function createDemoBackend(): Backend {
     events: [] as XpEvent[],
     radar: EXAMPLE_RADAR.map((r) => ({ ...r, dismissed: false })),
     swots: [] as Swot[],
+    milestones: [] as Milestone[],
     xpSources: new Set<string>(),
   };
 
@@ -419,6 +488,7 @@ export function createDemoBackend(): Backend {
     [XP.diario]: ['registro_diario_portfolio', 'Confirmar registro relevante de diário/portfólio'],
     [XP.leitura]: ['leitura_relevante', 'Confirmar leitura relevante'],
     [XP.swot]: ['swot_concluido', 'Concluir diagnóstico SWOT'],
+    [XP.meta]: ['meta_concluida', 'Concluir meta de carreira'],
   };
   const award = (source: string, amount: number) => {
     if (state.xpSources.has(source)) return 0;
@@ -449,6 +519,10 @@ export function createDemoBackend(): Backend {
         xpEvents: [...state.events],
         radar: state.radar.filter((r) => !r.dismissed).map((r) => ({ ...r })),
         swotVersion: state.swots[0]?.version ?? null,
+        milestones: {
+          open: state.milestones.filter((m) => m.status !== 'concluida').length,
+          done: state.milestones.filter((m) => m.status === 'concluida').length,
+        },
       };
     },
     async completeOnboarding(i) {
@@ -503,6 +577,38 @@ export function createDemoBackend(): Backend {
     },
     async listSwot() {
       return state.swots.map((x) => ({ ...x }));
+    },
+    async setRadarTopics(topics) {
+      state.profile.radarTopics = topics;
+    },
+    async listMilestones() {
+      return state.milestones.map((m) => ({ ...m }));
+    },
+    async addMilestone(i) {
+      if (i.title.trim().length < 3) throw new Error('O título da meta precisa ter de 3 a 120 caracteres.');
+      if (i.criterion.trim().length < 5) throw new Error('Descreva o critério de sucesso com pelo menos 5 caracteres.');
+      state.milestones.unshift({
+        id: nextId(),
+        title: i.title.trim(),
+        criterion: i.criterion.trim(),
+        skill: i.skill?.trim() || null,
+        dueDate: i.dueDate ?? null,
+        status: 'ativa',
+        evidence: null,
+        completedAt: null,
+        createdAt: new Date().toISOString(),
+      });
+    },
+    async setMilestoneStatus(id, status) {
+      if (status === 'remover') state.milestones = state.milestones.filter((m) => m.id !== id || m.status === 'concluida');
+      else state.milestones.forEach((m) => m.id === id && m.status !== 'concluida' && (m.status = status));
+    },
+    async completeMilestone(id, evidence) {
+      if (evidence.trim().length < 10) throw new Error('Conte em uma frase como você atingiu o critério de sucesso.');
+      const m = state.milestones.find((x) => x.id === id);
+      if (!m || m.status === 'concluida') return { xp: 0, unlocked: [] };
+      Object.assign(m, { status: 'concluida', evidence: evidence.trim(), completedAt: new Date().toISOString() });
+      return { xp: award(`meta-${id}`, XP.meta), unlocked: unlock('missao_cumprida') };
     },
     async saveSwot(i) {
       const version = (state.swots[0]?.version ?? 0) + 1;

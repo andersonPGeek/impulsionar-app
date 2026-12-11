@@ -13,12 +13,14 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-import { levelFor } from '@/game/levels';
+import type { Journey } from '@/game/journey';
 import { colors, fonts, radius } from '@/theme';
 
 /** Barra de XP com preenchimento animado e brilho correndo por cima. */
-export function XPBar({ xp, dark = false }: { xp: number; dark?: boolean }) {
-  const level = levelFor(xp);
+export function XPBar({ xp, journey, dark = false }: { xp: number; journey: Journey; dark?: boolean }) {
+  const cur = journey.levels[journey.current];
+  const next = journey.levels[journey.current + 1];
+  const level = { name: journey.summit ? 'Cume' : cur.name, emoji: journey.summit ? '🚩' : cur.emoji, progress: journey.progress };
   const reduce = useReducedMotion();
   const [width, setWidth] = useState(0);
   const fill = useSharedValue(0);
@@ -63,7 +65,11 @@ export function XPBar({ xp, dark = false }: { xp: number; dark?: boolean }) {
         </Animated.View>
       </View>
       <Text style={[styles.next, { color: dark ? 'rgba(255,255,255,0.75)' : colors.muted }]}>
-        {level.nextMin ? `Faltam ${level.xpToNext} XP para o próximo nível` : 'Nível máximo alcançado!'}
+        {journey.summit
+          ? 'Você chegou ao cume da jornada!'
+          : journey.waiting
+            ? 'Missões deste nível chegam em breve'
+            : `Faltam ${journey.remaining} ${journey.remaining === 1 ? 'missão' : 'missões'} para ${next ? next.name : 'o cume'}`}
       </Text>
     </View>
   );

@@ -23,6 +23,8 @@ import { JourneyMap, type JourneyStep } from '@/components/JourneyMap';
 import { MissionCard, type Mission } from '@/components/MissionCard';
 import { PressableScale } from '@/components/PressableScale';
 import { RadarCard } from '@/components/RadarCard';
+import { MIN_SCORE, rankRadar } from '@/game/radarRank';
+import { buildJourney } from '@/game/journey';
 import { XPBar } from '@/components/XPBar';
 import { XpGain } from '@/components/XpGain';
 import { XpHistorySheet } from '@/components/XpHistorySheet';
@@ -57,25 +59,24 @@ export default function Inicio() {
   const onboarded = Boolean(profile?.onboarded);
   const hasGoal = Boolean(d?.goal);
   const journalCount = d?.journalCount ?? 0;
-  const reads = d?.readsCount ?? 0;
 
-  const steps: JourneyStep[] = [
-    { id: 'perfil', label: 'Primeiro passo', icon: 'shoe-print', done: onboarded, onPress: onboarded ? undefined : go('/onboarding') },
-    { id: 'norte', label: 'Norte definido', icon: 'compass', done: hasGoal, onPress: go('/objetivo') },
-    { id: 'diario', label: 'Primeiro capítulo', icon: 'notebook-edit', done: journalCount > 0, onPress: go('/diario/novo') },
-    { id: 'leitura', label: `Mente curiosa (${Math.min(reads, 5)}/5)`, icon: 'book-open-variant', done: reads >= 5, onPress: go('/radar' as Href) },
-    { id: 'swot', label: 'Eu me conheço', icon: 'head-lightbulb', done: d?.swotVersion != null, onPress: go('/swot' as Href) },
-    { id: 'entrevista', label: 'Pronto para a conversa', icon: 'microphone', done: false, soon: true },
-  ];
+  // Mapa da jornada = capítulo do nível atual (cada nível leva a usar uma parte do app).
+  const journey = buildJourney(d);
+  const level = journey.levels[journey.current];
+  const steps: JourneyStep[] = level.steps.map((s) => ({ ...s, onPress: s.href && !(s.id === 'perfil' && s.done) ? go(s.href) : undefined }));
   const next = steps.find((s) => !s.done && !s.soon);
 
   const missions: Mission[] = [
     { id: 'onb', title: 'O primeiro passo', description: 'Conte quem você é e o que busca', xp: 100, icon: 'flag-checkered', color: colors.growth, done: onboarded, onPress: go('/onboarding') },
     { id: 'goal', title: 'Norte definido', description: 'Defina seu objetivo de carreira', xp: 50, icon: 'target', color: colors.goldDark, done: hasGoal, onPress: go('/objetivo') },
     { id: 'diary', title: 'Registro do dia', description: 'Registre uma conquista, desafio ou aprendizado', xp: 20, icon: 'notebook-edit', color: '#3B82F6', onPress: go('/diario/novo') },
-    { id: 'radar', title: 'Leitura do Radar', description: 'Leia e confirme uma novidade relevante', xp: 5, icon: 'radar', color: colors.purple, done: (d?.radar ?? []).length > 0 && (d?.radar ?? []).every((r) => r.read), onPress: go('/radar' as Href) },
+    { id: 'radar', title: 'Leitura do Radar', description: 'Leia e confirme uma novidade relevante', xp: 5, icon: 'radar', color: colors.purple, done: false, onPress: go('/radar' as Href) },
     { id: 'swot', title: 'Eu me conheço', description: d?.swotVersion != null ? 'Revise sua SWOT quando algo mudar' : 'Diagnóstico SWOT pessoal', xp: 60, icon: 'compass-rose', color: '#EC4899', done: d?.swotVersion != null, onPress: go('/swot' as Href) },
   ].sort((a, b) => Number(Boolean(a.done)) - Number(Boolean(b.done)));
+
+  const forYou = rankRadar(d?.radar ?? [], d)
+    .filter((r) => !r.dismissed && !r.read && r.score >= MIN_SCORE)
+    .slice(0, 3);
 
   const unlocked = ACHIEVEMENTS.filter((a) => d?.unlockedCodes.includes(a.code));
   const av = parseAvatar(profile?.avatar);
@@ -123,14 +124,22 @@ export default function Inicio() {
               </PressableScale>
             </View>
           </View>
-          <PressableScale haptic onPress={() => setHistoryOpen(true)} scaleTo={0.98} accessibilityLabel="Ver de onde veio meu XP" style={styles.xpCard}>
-            <XPBar xp={profile?.xp ?? 0} dark />
+          <View style={styles.xpCard}>
+            <PressableScale onPress={go('/niveis' as Href)} scaleTo={0.98} accessibilityLabel="Ver a trilha dos níveis">
+              <XPBar xp={profile?.xp ?? 0} journey={journey} dark />
+            </PressableScale>
             <View style={styles.xpHint}>
-              <Text style={styles.xpHintText}>Ver de onde veio meu XP</Text>
-              <MaterialCommunityIcons name="chevron-right" size={16} color={colors.growthLight} />
+              <PressableScale haptic onPress={go('/niveis' as Href)} accessibilityLabel="Ver a trilha dos níveis" style={styles.xpLink}>
+                <MaterialCommunityIcons name="image-filter-hdr" size={16} color={colors.gold} />
+                <Text style={[styles.xpHintText, { color: colors.gold }]}>Trilha dos níveis</Text>
+              </PressableScale>
+              <PressableScale haptic onPress={() => setHistoryOpen(true)} accessibilityLabel="Ver de onde veio meu XP" style={styles.xpLink}>
+                <Text style={styles.xpHintText}>De onde veio meu XP</Text>
+                <MaterialCommunityIcons name="chevron-right" size={16} color={colors.growthLight} />
+              </PressableScale>
             </View>
             <XpGain gain={lastGain} />
-          </PressableScale>
+          </View>
         </LinearGradient>
 
         <View style={styles.body}>
@@ -169,12 +178,26 @@ export default function Inicio() {
           )}
 
           <SectionTitle icon="map-legend" title="Mapa da jornada" />
+          <View style={styles.chapterRow}>
+            <Text style={styles.chapter}>
+              {journey.summit ? '🏔️ Cume alcançado' : `Nível ${journey.current + 1} · ${level.chapter}`}
+            </Text>
+            <Text style={styles.chapterCount}>{journey.summit ? 'tudo verde' : `${level.steps.filter((s) => s.done).length}/${level.steps.length}`}</Text>
+          </View>
+          {journey.summit ? (
+            <Text style={styles.nextHint}>Você passou por toda a jornada e está pronto(a) para o seu objetivo{d?.goal?.targetRole ? `: ${d.goal.targetRole}` : ''}! 🎉</Text>
+          ) : journey.waiting ? (
+            <Text style={styles.nextHint}>Você fez tudo o que já está disponível neste nível. As missões com cadeado chegam nas próximas versões.</Text>
+          ) : null}
           {next && (
             <Text style={styles.nextHint}>
               Próxima conquista: <Text style={{ fontFamily: fonts.headingBold, color: colors.deepOcean }}>{next.label}</Text>
             </Text>
           )}
           <JourneyMap steps={steps} />
+          <Text style={styles.seeTrail} onPress={go('/niveis' as Href)}>
+            Ver todos os níveis até o cume ›
+          </Text>
 
           <SectionTitle icon="target" title="Meu objetivo" />
           {d?.goal ? (
@@ -224,15 +247,15 @@ export default function Inicio() {
               Ver tudo
             </Text>
           </View>
-          {(d?.radar ?? []).length === 0 ? (
-            <View style={[styles.goal, styles.dashed]}>
-              <MaterialCommunityIcons name="newspaper-variant-multiple-outline" size={28} color={colors.muted} />
+          {forYou.length === 0 ? (
+            <PressableScale onPress={go('/radar?interesses=1' as Href)} style={[styles.goal, styles.dashed]} accessibilityLabel="Escolher interesses do Radar">
+              <MaterialCommunityIcons name="tune-variant" size={28} color={colors.purple} />
               <Text style={[styles.goalSub, { flex: 1 }]}>
-                Sem novidades relevantes hoje. Quando a curadoria publicar notícias da sua área, elas aparecem aqui.
+                Nenhuma novidade nova sobre seus interesses agora. Toque para ajustar os temas que você quer acompanhar.
               </Text>
-            </View>
+            </PressableScale>
           ) : (
-            d!.radar.slice(0, 3).map((item, i) => <RadarCard key={item.id} item={item} index={i} onAction={(a) => radarAction(item.id, a)} />)
+            forYou.map((item, i) => <RadarCard key={item.id} item={item} reason={item.reason} index={i} onAction={(a) => radarAction(item.id, a)} />)
           )}
 
           <View style={styles.sectionRow}>
@@ -346,7 +369,8 @@ const styles = StyleSheet.create({
   avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center' },
   xpCard: { backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: radius.lg, padding: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)' },
   avatarPlus: { position: 'absolute', right: -2, bottom: -2, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.growth, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.deepOcean },
-  xpHint: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', marginTop: 6 },
+  xpHint: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
+  xpLink: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 6 },
   xpHintText: { fontFamily: fonts.bodySemi, fontSize: 12, color: colors.growthLight },
   week: { backgroundColor: colors.white, borderRadius: radius.lg, padding: 16, marginBottom: 4, ...shadow.card },
   weekTitle: { fontFamily: fonts.heading, fontSize: 16, color: colors.deepOcean },
@@ -368,6 +392,10 @@ const styles = StyleSheet.create({
   sectionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
   sectionText: { fontFamily: fonts.heading, fontSize: 19, color: colors.deepOcean },
   seeAll: { fontFamily: fonts.bodySemi, color: colors.growthDark, fontSize: 14, paddingBottom: 12, paddingLeft: 12 },
+  seeTrail: { fontFamily: fonts.bodySemi, fontSize: 13, color: colors.purple, textAlign: 'right', marginTop: 4 },
+  chapterRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
+  chapter: { fontFamily: fonts.headingBold, fontSize: 13, color: colors.purple },
+  chapterCount: { fontFamily: fonts.bodySemi, fontSize: 12, color: colors.muted },
   nextHint: { fontFamily: fonts.body, fontSize: 13, color: colors.muted },
   goal: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: colors.white, borderRadius: radius.lg, padding: 14, ...shadow.card },
   dashed: { borderWidth: 2, borderColor: colors.border, borderStyle: 'dashed', shadowOpacity: 0, elevation: 0 },

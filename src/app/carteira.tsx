@@ -1,4 +1,5 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -8,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AchievementShare } from '@/components/AchievementShare';
 import { PressableScale } from '@/components/PressableScale';
 import { ScreenHeader } from '@/components/ScreenHeader';
-import { ACHIEVEMENTS, type Achievement } from '@/game/catalog';
+import { ACHIEVEMENTS, achievementByCode, type Achievement } from '@/game/catalog';
 import { useGame } from '@/lib/game';
 import { colors, fonts, radius, shadow } from '@/theme';
 
@@ -18,7 +19,9 @@ export default function Carteira() {
   const { dashboard } = useGame();
   const unlocked = new Set(dashboard?.unlockedCodes ?? []);
   const [selected, setSelected] = useState<Achievement | null>(null);
-  const [sharing, setSharing] = useState<Achievement | null>(null);
+  // Vindo da celebração ("Ver certificado"), já abre o certificado daquela conquista.
+  const { abrir } = useLocalSearchParams<{ abrir?: string }>();
+  const [sharing, setSharing] = useState<Achievement | null>(() => (abrir ? (achievementByCode(abrir) ?? null) : null));
   const info = sharing ? dashboard?.unlocked.find((u) => u.code === sharing.code) : undefined;
 
   return (

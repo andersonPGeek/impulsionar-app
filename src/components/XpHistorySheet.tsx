@@ -5,7 +5,8 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import Animated, { Easing, FadeIn, SlideInDown, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { levelFor } from '@/game/levels';
+import { buildJourney } from '@/game/journey';
+import { useGame } from '@/lib/game';
 import type { XpEvent } from '@/lib/backend';
 import { colors, fonts, nightGradient, radius } from '@/theme';
 
@@ -40,7 +41,9 @@ function Bar({ value, color, delay }: { value: number; color: string; delay: num
 /** "De onde veio meu XP": total, divisão por tipo de desafio e linha do tempo de cada ganho. */
 export function XpHistorySheet({ visible, onClose, xp, events }: { visible: boolean; onClose: () => void; xp: number; events: XpEvent[] }) {
   const insets = useSafeAreaInsets();
-  const level = levelFor(xp);
+  const { dashboard } = useGame();
+  const journey = buildJourney(dashboard);
+  const lv = journey.levels[journey.current];
   const groups = Object.values(
     events.reduce<Record<string, { code: string; total: number; count: number }>>((acc, e) => {
       acc[e.ruleCode] ??= { code: e.ruleCode, total: 0, count: 0 };
@@ -63,8 +66,7 @@ export function XpHistorySheet({ visible, onClose, xp, events }: { visible: bool
             <Text style={styles.kicker}>MINHA EXPERIÊNCIA</Text>
             <Text style={styles.total}>{xp} XP</Text>
             <Text style={styles.level}>
-              {level.emoji} Nível {level.name}
-              {level.nextMin ? ` · faltam ${level.xpToNext} XP` : ''}
+              {journey.summit ? '🚩 Cume alcançado' : `${lv.emoji} Nível ${lv.name} · ${journey.remaining} ${journey.remaining === 1 ? 'missão' : 'missões'} para subir`}
             </Text>
           </LinearGradient>
           <ScrollView contentContainerStyle={{ padding: 20 }}>

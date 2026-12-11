@@ -6,9 +6,9 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 type Source = { id: string; name: string; feed_url: string; default_topics: string[] };
-type Item = { title: string; link: string; description: string; pubDate: string | null };
+type Item = { title: string; link: string; description: string; pubDate: string | null; source: string | null };
 
-const MAX_PER_SOURCE = 15;
+const MAX_PER_SOURCE = 12;
 const MAX_AGE_DAYS = 4;
 const EXCERPT = 280;
 
@@ -16,25 +16,38 @@ const EXCERPT = 280;
 const TOPICS: { topic: string; words: string[]; why: string }[] = [
   { topic: 'ia', words: ['inteligencia artificial', ' ia ', 'chatgpt', 'ia generativa', 'machine learning', 'automacao'], why: 'IA e automação estão mudando tarefas em quase todas as áreas. Entender o impacto ajuda a escolher o que aprender e onde se posicionar.' },
   { topic: 'emprego', words: ['emprego', 'desemprego', 'vagas', 'contratacao', 'contratacoes', 'caged', 'mercado de trabalho', 'demissao', 'demissoes', 'layoff'], why: 'Movimentos do mercado de trabalho mostram onde há mais oportunidades e quais setores estão contratando.' },
-  { topic: 'carreira', words: ['carreira', 'promocao', 'lideranca', 'gestor', 'profissional', 'competencia', 'soft skill', 'curriculo', 'entrevista'], why: 'Traz práticas e tendências que podem ser aplicadas diretamente no seu plano de carreira.' },
-  { topic: 'salarios', words: ['salario', 'salarios', 'remuneracao', 'beneficios', 'reajuste', 'piso'], why: 'Ajuda a entender referências de remuneração e a se preparar para negociar.' },
-  { topic: 'educacao', words: ['curso', 'cursos', 'capacitacao', 'qualificacao', 'certificacao', 'bolsa', 'educacao', 'ensino'], why: 'Novas formas de se qualificar podem acelerar o caminho até o seu objetivo.' },
-  { topic: 'tecnologia', words: ['tecnologia', 'software', 'startup', 'startups', 'digital', 'dados', 'ciberseguranca', 'cloud'], why: 'Mudanças tecnológicas criam novas funções e mudam as competências mais valorizadas.' },
+  { topic: 'carreira', words: ['carreira', 'promocao', 'curriculo', 'entrevista', 'soft skill', 'competencia', 'profissionais'], why: 'Traz práticas e tendências que podem ser aplicadas diretamente no seu plano de carreira.' },
+  { topic: 'lideranca', words: ['lideranca', 'lider ', 'lideres', 'gestor', 'gestao de equipe', 'gestao de pessoas'], why: 'Liderar bem é uma das competências mais valorizadas; boas práticas ajudam quem lidera ou quer liderar.' },
+  { topic: 'salarios', words: ['salario', 'salarios', 'remuneracao', 'reajuste', 'piso salarial'], why: 'Ajuda a entender referências de remuneração e a se preparar para negociar.' },
+  { topic: 'educacao', words: ['curso', 'cursos', 'capacitacao', 'qualificacao', 'certificacao', 'bolsa de estudo', 'graduacao', 'pos-graduacao'], why: 'Novas formas de se qualificar podem acelerar o caminho até o seu objetivo.' },
+  { topic: 'tecnologia', words: ['tecnologia', 'software', 'programacao', 'desenvolvedor', 'ciberseguranca', 'cloud', 'nuvem'], why: 'Mudanças tecnológicas criam novas funções e mudam as competências mais valorizadas.' },
+  { topic: 'dados', words: ['dados', 'analytics', 'cientista de dados', 'analista de dados', 'big data'], why: 'Saber trabalhar com dados abre portas em praticamente todas as áreas.' },
+  { topic: 'produto', words: ['gestao de produto', 'product manager', 'produto digital'], why: 'Mostra como empresas criam e evoluem produtos, e o que se espera de quem trabalha com isso.' },
+  { topic: 'design', words: ['design', ' ux ', 'experiencia do usuario', 'designer'], why: 'Tendências de design influenciam produtos, marcas e as competências pedidas em vagas.' },
+  { topic: 'marketing', words: ['marketing', 'publicidade', 'branding', 'redes sociais', 'influenciador'], why: 'Mudanças no marketing afetam estratégias, ferramentas e perfis profissionais procurados.' },
+  { topic: 'vendas', words: ['vendas', 'vendedor', 'comercial', 'varejo', 'e-commerce'], why: 'Entender o comportamento do mercado e do consumidor ajuda a vender melhor e a crescer na área comercial.' },
+  { topic: 'rh', words: ['recursos humanos', ' rh ', 'recrutamento', 'selecao', 'clima organizacional', 'beneficios'], why: 'Mostra como as empresas estão contratando, desenvolvendo e retendo pessoas.' },
+  { topic: 'financas', words: ['financas', 'financeiro', 'contabilidade', 'contador', 'mercado financeiro', 'bancos'], why: 'Mudanças no mercado financeiro afetam empresas, investimentos e oportunidades na área.' },
+  { topic: 'operacoes', words: ['logistica', 'industria', 'producao', 'operacoes', 'engenharia', 'supply chain'], why: 'Transformações em operações e indústria mudam processos e as habilidades mais procuradas.' },
+  { topic: 'saude', words: ['saude', 'hospital', 'enfermagem', 'medicos', 'profissionais de saude'], why: 'Acompanhar o setor de saúde ajuda a antecipar mudanças na área e nas oportunidades.' },
+  { topic: 'direito', words: ['direito', 'juridico', 'advogado', 'advocacia', 'clt', 'trabalhista'], why: 'Mudanças legais e no mercado jurídico podem afetar sua rotina e seus direitos no trabalho.' },
+  { topic: 'empreendedorismo', words: ['empreendedor', 'empreendedorismo', 'startup', 'startups', 'pequenos negocios', ' mei '], why: 'Ideias e tendências para quem pensa em empreender ou atuar em negócios em crescimento.' },
   { topic: 'trabalho_remoto', words: ['home office', 'remoto', 'hibrido', 'teletrabalho'], why: 'O modelo de trabalho influencia as vagas que você pode buscar e a rotina que vai ter.' },
-  { topic: 'economia', words: ['economia', 'inflacao', 'juros', 'pib', 'selic', 'investimento', 'industria', 'comercio'], why: 'O cenário econômico afeta contratações, orçamentos e o ritmo de crescimento das empresas.' },
+  { topic: 'economia', words: ['economia', 'inflacao', 'juros', 'pib', 'selic', 'investimento'], why: 'O cenário econômico afeta contratações, orçamentos e o ritmo de crescimento das empresas.' },
 ];
-const RELEVANT = new Set(['ia', 'emprego', 'carreira', 'salarios', 'educacao', 'tecnologia', 'trabalho_remoto']);
+const RELEVANT = new Set(TOPICS.map((t) => t.topic).filter((t) => t !== 'economia'));
+const WHY = new Map(TOPICS.map((t) => [t.topic, t.why]));
 
 const norm = (s: string) => ` ${s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')} `;
 
 function decode(s: string) {
   return s
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
     .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
@@ -57,6 +70,7 @@ function parseFeed(xml: string): Item[] {
       link: link.trim(),
       description: decode(tag(b, 'description') || tag(b, 'summary') || tag(b, 'content')),
       pubDate: decode(tag(b, 'pubDate') || tag(b, 'published') || tag(b, 'updated') || tag(b, 'dc:date')) || null,
+      source: decode(tag(b, 'source')) || null,
     };
   });
 }
@@ -93,15 +107,24 @@ Deno.serve(async (req) => {
       const rows = items
         .filter((i) => i.title && /^https?:\/\//.test(i.link))
         .map((i) => {
+          // Agregadores (Google Notícias): o veículo vem em <source> e no fim do título ("Título - Veículo").
+          let title = i.title;
+          let sourceName = s.name;
+          if (i.source) {
+            sourceName = i.source;
+            if (title.endsWith(` - ${i.source}`)) title = title.slice(0, -(i.source.length + 3));
+          }
+          const descr = norm(i.description).includes(norm(title).trim()) || i.description.length < 40 ? '' : i.description;
+          i = { ...i, title, description: descr };
           const published = i.pubDate ? new Date(i.pubDate) : new Date();
           const text = norm(`${i.title} ${i.description}`);
           const found = TOPICS.filter((t) => t.words.some((w) => text.includes(w.startsWith(' ') ? w : ` ${w}`)));
-          const topics = [...new Set([...found.map((t) => t.topic), ...s.default_topics])].slice(0, 4);
+          const topics = [...new Set([...s.default_topics, ...found.map((t) => t.topic)])].slice(0, 4);
           return {
             title: i.title.slice(0, 300),
-            summary: excerpt(i.description || i.title),
-            why_it_matters: found[0]?.why ?? null,
-            source_name: s.name,
+            summary: excerpt(i.description || `${i.title}. Leia a matéria completa em ${sourceName}.`),
+            why_it_matters: found.find((t) => t.topic !== 'economia')?.why ?? WHY.get(s.default_topics[0]) ?? found[0]?.why ?? null,
+            source_name: sourceName.slice(0, 80),
             url: i.link,
             published_at: isNaN(published.getTime()) ? new Date().toISOString() : published.toISOString(),
             topics,

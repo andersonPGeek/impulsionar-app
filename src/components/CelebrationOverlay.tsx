@@ -1,4 +1,5 @@
 import * as Haptics from 'expo-haptics';
+import { router, type Href } from 'expo-router';
 import { useEffect } from 'react';
 import { Modal, Platform, StyleSheet, Text } from 'react-native';
 import Animated, { FadeIn, FadeInDown, ZoomIn } from 'react-native-reanimated';
@@ -26,18 +27,26 @@ export function CelebrationOverlay() {
     <Modal transparent visible animationType="none" onRequestClose={dismissCelebration} statusBarTranslucent>
       <Animated.View key={celebration.id} entering={FadeIn.duration(250)} style={styles.backdrop}>
         <Confetti burstKey={celebration.id.length + celebration.code.length} />
-        <Animated.Text entering={ZoomIn.delay(150).springify().damping(8)} style={styles.kicker}>
+        <Animated.Text entering={ZoomIn.delay(150).duration(350)} style={styles.kicker}>
           CONQUISTA DESBLOQUEADA!
         </Animated.Text>
         <Medal icon={celebration.icon} />
-        <Animated.View entering={FadeInDown.delay(600).springify()} style={{ alignItems: 'center' }}>
+        <Animated.View entering={FadeInDown.delay(500).duration(350)} style={{ alignItems: 'center' }}>
           <Text style={styles.title}>{celebration.name}</Text>
           <Text style={styles.why}>{celebration.criterion}</Text>
           <Text style={styles.text}>Seu certificado digital fica guardado na carteira de conquistas.</Text>
         </Animated.View>
-        <Animated.View entering={FadeInDown.delay(900).springify()} style={styles.actions}>
+        <Animated.View entering={FadeInDown.delay(700).duration(350)} style={styles.actions}>
           <GameButton title="Continuar" onPress={dismissCelebration} />
-          <GameButton title="Ver certificado (em breve)" variant="ghost" disabled />
+          <GameButton
+            title="Ver certificado"
+            variant="ghost"
+            onPress={() => {
+              const code = celebration.code;
+              dismissCelebration();
+              router.push(`/carteira?abrir=${code}` as Href);
+            }}
+          />
         </Animated.View>
       </Animated.View>
     </Modal>
