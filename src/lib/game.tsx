@@ -39,6 +39,7 @@ type GameState = {
   addPortfolio: (i: PortfolioInput) => Promise<AwardResult>;
   addFeedback: (i: FeedbackInput) => Promise<AwardResult>;
   saveOneOnOne: (i: OneOnOne) => Promise<AwardResult>;
+  decideEvidence: (id: string, accept: boolean) => Promise<AwardResult>;
   setAvatar: (avatar: string) => Promise<void>;
   /** Fila de celebrações: uma por vez, sem animações concorrentes (spec 5.5). */
   celebration: Unlocked | null;
@@ -136,6 +137,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       addPortfolio: (i) => run(() => backend.addPortfolio(i)),
       addFeedback: (i) => run(() => backend.addFeedback(i)),
       saveOneOnOne: (i) => run(() => backend.saveOneOnOne(i)),
+      decideEvidence: (id, accept) => run(() => backend.decideEvidence(id, accept)),
       setRadarTopics: async (topics) => {
         await run(async () => {
           await backend.setRadarTopics(topics);

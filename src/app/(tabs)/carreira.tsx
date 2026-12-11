@@ -73,6 +73,16 @@ export default function Carreira() {
       done: Boolean(d?.goal),
     },
     {
+      id: 'competencias',
+      title: 'Competências do cargo',
+      text: d?.competency.hasProfile ? `${d.competency.withEvidence} de ${d.competency.total} com evidência` : 'O que o cargo-meta exige',
+      icon: 'bullseye-arrow',
+      color: colors.purple,
+      bg: '#F3E8FF',
+      href: '/competencias' as Href,
+      badge: d?.competency.evidenced ? `${d.competency.evidenced} ✓` : undefined,
+    },
+    {
       id: 'metas',
       title: 'Plano de evolução',
       text: d?.milestones.open ? `${d.milestones.open} meta${d.milestones.open > 1 ? 's' : ''} em andamento` : 'Crie metas com critério de sucesso',

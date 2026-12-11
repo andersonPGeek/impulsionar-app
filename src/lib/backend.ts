@@ -122,6 +122,30 @@ export type Swot = SwotInput & { version: number; createdAt: string };
 export type Unlocked = { id: string; code: string; name: string; criterion: string; icon: string };
 export type AwardResult = { xp: number; unlocked: Unlocked[] };
 
+export type CompetencyKind = 'habilidade' | 'comportamento';
+export type CompetencyStatus = 'sem_evidencia' | 'em_desenvolvimento' | 'evidenciada';
+export type EvidenceSource = 'diario' | 'portfolio' | 'feedback' | 'umum' | 'leitura' | 'swot';
+export type CompetencyEvidence = { id: string; sourceKind: EvidenceSource; sourceId: string; sourceTitle: string | null; rationale: string | null };
+export type Competency = {
+  key: string;
+  name: string;
+  kind: CompetencyKind;
+  description: string;
+  indicators: string[];
+  importance: 1 | 2 | 3;
+  confirmed: number;
+  sourceKinds: number;
+  status: CompetencyStatus;
+  evidence: CompetencyEvidence[];
+};
+export type CompetencyMap = {
+  goal: { title: string; targetRole: string | null } | null;
+  profile: { id: string; roleLabel: string; summary: string | null; source: 'ia' | 'catalogo' | 'exemplo' } | null;
+  competencies: Competency[];
+  pending: number;
+};
+export type CompetencySuggestion = CompetencyEvidence & { competencyKey: string };
+
 export type Dashboard = {
   profile: Profile;
   goal: Goal | null;
@@ -134,6 +158,8 @@ export type Dashboard = {
   swotVersion: number | null;
   milestones: { open: number; done: number };
   counts: { portfolio: number; feedbacks: number; oneOnOnes: number };
+  /** Competências do cargo-meta: total, quantas têm alguma evidência confirmada e quantas estão evidenciadas. */
+  competency: { hasProfile: boolean; total: number; withEvidence: number; evidenced: number };
 };
 
 export type OnboardingInput = { displayName: string; area: string; jobTitle: string; situation: Situation; prefs: { resumo_semanal: boolean; radar: boolean } };
@@ -183,6 +209,14 @@ export interface Backend {
   /** Apaga registros de bem-estar: um item (id) ou tudo (sem id). */
   deleteWellbeing(kind: 'arvore' | 'checkin', id?: string): Promise<void>;
   issueCertificate(): Promise<CertificateSnapshot>;
+  competencyMap(): Promise<CompetencyMap>;
+  /** Gera (ou reaproveita) as competências do cargo-meta com IA no servidor. */
+  ensureCompetencyProfile(): Promise<void>;
+  /** IA lê os registros novos e sugere evidências (a pessoa confirma depois). */
+  analyzeEvidence(): Promise<{ analyzed: number; suggested: number }>;
+  listSuggestions(): Promise<CompetencySuggestion[]>;
+  decideEvidence(id: string, accept: boolean): Promise<AwardResult>;
+  removeEvidence(id: string): Promise<void>;
   saveSwot(input: SwotInput): Promise<AwardResult & { version: number }>;
   touchActivity(): Promise<void>;
   setAvatar(avatar: string): Promise<void>;
@@ -253,6 +287,44 @@ function toAward(data: unknown): AwardResult {
   return { xp: d.xp ?? 0, unlocked: d.unlocked ?? [] };
 }
 
+const IA_ERRORS: Record<string, string> = {
+  ia_indisponivel: 'A IA ainda não foi ligada no servidor. Tente mais tarde.',
+  ia_ocupada: 'A IA está ocupada agora. Tente de novo em alguns minutos.',
+  ia_recusou: 'A IA não conseguiu analisar esse conteúdo. Revise o texto do objetivo e tente de novo.',
+  ia_incompleta: 'A resposta da IA veio incompleta. Tente de novo.',
+  ia_falhou: 'A IA falhou agora. Tente de novo em instantes.',
+  sem_objetivo: 'Defina seu objetivo e o cargo-meta antes.',
+};
+
+async function callCompetencias(action: 'perfil' | 'analisar') {
+  const { data, error } = await sb().functions.invoke('competencias', { body: { action } });
+  if (error) {
+    let code = '';
+    try {
+      code = ((await (error as { context?: Response }).context?.json()) as { error?: string })?.error ?? '';
+    } catch {
+      /* resposta sem corpo */
+    }
+    if (/Failed to send|Function not found|404/i.test(error.message) && !code) throw new Error('O servidor ainda está sendo configurado. Tente de novo em instantes.');
+    throw new Error(IA_ERRORS[code] ?? traduz(error.message));
+  }
+  return data as Row;
+}
+
+function competencySummary(m: Row | null): Dashboard['competency'] {
+  const list = ((m?.profile ? m.competencies : null) ?? []) as Row[];
+  return {
+    hasProfile: Boolean(m?.profile),
+    total: list.length,
+    withEvidence: list.filter((c) => c.status !== 'sem_evidencia').length,
+    evidenced: list.filter((c) => c.status === 'evidenciada').length,
+  };
+}
+
+function toEvidence(e: Row): CompetencyEvidence {
+  return { id: e.id, sourceKind: e.source_kind, sourceId: e.source_id, sourceTitle: e.source_title ?? null, rationale: e.rationale ?? null };
+}
+
 export const supabaseBackend: Backend = {
   async loadDashboard() {
     const db = sb();
@@ -263,7 +335,7 @@ export const supabaseBackend: Backend = {
     const profileQuery = () =>
       db.from('profiles').select('*').eq('id', uid).maybeSingle();
 
-    const [profileFirst, goal, journal, achievements, items, interactions, events, swot, milestones, cPortfolio, cFeedbacks, cOneOnOnes] = await Promise.all([
+    const [profileFirst, goal, journal, achievements, items, interactions, events, swot, milestones, cPortfolio, cFeedbacks, cOneOnOnes, evidence] = await Promise.all([
       profileQuery(),
       db.from('career_goals').select('id, title, target_role, horizon, motivation').eq('user_id', uid).eq('status', 'ativo').maybeSingle(),
       db.from('journal_entries').select('id', { count: 'exact', head: true }).eq('user_id', uid),
@@ -276,6 +348,7 @@ export const supabaseBackend: Backend = {
       db.from('portfolio_items').select('id', { count: 'exact', head: true }).eq('user_id', uid),
       db.from('feedbacks').select('id', { count: 'exact', head: true }).eq('user_id', uid),
       db.from('one_on_ones').select('id', { count: 'exact', head: true }).eq('user_id', uid).eq('status', 'realizada'),
+      db.rpc('competency_map'),
     ]);
     const ach = check(achievements) as Row[];
 
@@ -326,6 +399,8 @@ export const supabaseBackend: Backend = {
             done: (milestones.data as Row[]).filter((m) => m.status === 'concluida').length,
           },
       counts: { portfolio: cPortfolio.count ?? 0, feedbacks: cFeedbacks.count ?? 0, oneOnOnes: cOneOnOnes.count ?? 0 },
+      // Competências podem ainda não existir no servidor: nesse caso, conta como zero.
+      competency: competencySummary(evidence.error ? null : (evidence.data as Row)),
     };
   },
 
@@ -592,6 +667,48 @@ export const supabaseBackend: Backend = {
     return check(await sb().rpc('issue_platform_certificate')) as CertificateSnapshot;
   },
 
+  async competencyMap() {
+    const d = check(await sb().rpc('competency_map')) as Row;
+    return {
+      goal: d.goal ? { title: d.goal.title, targetRole: d.goal.target_role ?? null } : null,
+      profile: d.profile ? { id: d.profile.id, roleLabel: d.profile.role_label, summary: d.profile.summary ?? null, source: d.profile.source } : null,
+      competencies: ((d.competencies ?? []) as Row[]).map((c) => ({
+        key: c.key,
+        name: c.name,
+        kind: c.kind,
+        description: c.description ?? '',
+        indicators: c.indicators ?? [],
+        importance: c.importance ?? 2,
+        confirmed: c.confirmed ?? 0,
+        sourceKinds: c.source_kinds ?? 0,
+        status: c.status,
+        evidence: ((c.evidence ?? []) as Row[]).map(toEvidence),
+      })),
+      pending: d.pending ?? 0,
+    };
+  },
+
+  async ensureCompetencyProfile() {
+    await callCompetencias('perfil');
+  },
+
+  async analyzeEvidence() {
+    const d = await callCompetencias('analisar');
+    return { analyzed: d?.analyzed ?? 0, suggested: d?.suggested ?? 0 };
+  },
+
+  async listSuggestions() {
+    return ((check(await sb().rpc('competency_suggestions')) ?? []) as Row[]).map((e) => ({ ...toEvidence(e), competencyKey: e.competency_key }));
+  },
+
+  async decideEvidence(id, accept) {
+    return toAward(check(await sb().rpc('decide_competency_evidence', { p_id: id, p_accept: accept })));
+  },
+
+  async removeEvidence(id) {
+    check(await sb().rpc('remove_competency_evidence', { p_id: id }));
+  },
+
   async saveSwot(i) {
     const data = check(
       await sb().rpc('save_swot', {
@@ -631,7 +748,7 @@ export const supabaseBackend: Backend = {
 
 // ---------------------------------------------------------------- Demonstração (memória)
 
-const XP = { onboarding: 100, objetivo: 50, diario: 20, leitura: 5, swot: 60, meta: 100 };
+const XP = { onboarding: 100, objetivo: 50, diario: 20, leitura: 5, swot: 60, meta: 100, competencia: 15 };
 
 const EXAMPLE_RADAR: RadarItem[] = [
   {
@@ -663,6 +780,16 @@ const EXAMPLE_RADAR: RadarItem[] = [
 let demoId = 0;
 const nextId = () => `demo-${++demoId}`;
 
+/** Competências de exemplo do modo demonstração (no servidor, a IA monta as do cargo-meta). */
+const DEMO_COMPETENCIES: (Omit<Competency, 'confirmed' | 'sourceKinds' | 'status' | 'evidence'> & { words: string[] })[] = [
+  { key: 'analise_dados', name: 'Análise de dados', kind: 'habilidade', importance: 3, description: 'Transformar dados em decisões, com números que sustentam a recomendação.', indicators: ['Montou uma análise que mudou uma decisão', 'Mostrou um resultado com antes e depois'], words: ['dado', 'sql', 'consulta', 'relatorio', 'indicador', 'analise', 'planilha'] },
+  { key: 'gestao_projetos', name: 'Gestão de projetos', kind: 'habilidade', importance: 3, description: 'Planejar, priorizar e entregar no prazo combinando escopo e recursos.', indicators: ['Entregou um projeto no prazo', 'Replanejou quando o escopo mudou'], words: ['projeto', 'prazo', 'entrega', 'cronograma', 'planej'] },
+  { key: 'ferramentas_area', name: 'Domínio técnico da área', kind: 'habilidade', importance: 2, description: 'Usar bem as ferramentas e métodos principais do cargo.', indicators: ['Resolveu um problema técnico difícil', 'Concluiu uma formação na área'], words: ['otimiz', 'performance', 'curso', 'certifica', 'ferramenta', 'automat'] },
+  { key: 'comunicacao', name: 'Comunicação', kind: 'comportamento', importance: 3, description: 'Explicar ideias com clareza para públicos diferentes.', indicators: ['Apresentou um resultado para a liderança', 'Recebeu feedback sobre clareza'], words: ['apresent', 'comunic', 'explic', 'reuniao', 'clareza'] },
+  { key: 'lideranca', name: 'Liderança', kind: 'comportamento', importance: 2, description: 'Mobilizar pessoas em torno de um objetivo e desenvolver o time.', indicators: ['Conduziu uma iniciativa com outras pessoas', 'Ajudou alguém a se desenvolver'], words: ['lider', 'time', 'equipe', 'mentor', 'conduzi'] },
+  { key: 'aprendizado_continuo', name: 'Aprendizado contínuo', kind: 'comportamento', importance: 2, description: 'Buscar e aplicar conhecimento novo com frequência.', indicators: ['Aplicou algo que acabou de aprender', 'Mantém uma rotina de estudo'], words: ['aprendi', 'estud', 'curso', 'leitura', 'feedback'] },
+];
+
 export function createDemoBackend(): Backend {
   const state = {
     profile: {
@@ -689,6 +816,9 @@ export function createDemoBackend(): Backend {
     oneOnOnes: [] as OneOnOne[],
     lifeTree: [] as LifeTreeVersion[],
     checkins: [] as Checkin[],
+    competencyProfile: false,
+    evidence: [] as (CompetencySuggestion & { status: 'sugerida' | 'confirmada' | 'descartada' })[],
+    scanned: new Set<string>(),
     xpSources: new Set<string>(),
   };
 
@@ -699,6 +829,7 @@ export function createDemoBackend(): Backend {
     [XP.leitura]: ['leitura_relevante', 'Confirmar leitura relevante'],
     [XP.swot]: ['swot_concluido', 'Concluir diagnóstico SWOT'],
     [XP.meta]: ['meta_concluida', 'Concluir meta de carreira'],
+    [XP.competencia]: ['competencia_evidenciada', 'Confirmar a primeira evidência de uma competência do cargo-meta'],
   };
   const award = (source: string, amount: number) => {
     if (state.xpSources.has(source)) return 0;
@@ -717,7 +848,7 @@ export function createDemoBackend(): Backend {
     return [{ id, code, name: a.name, criterion: a.criterion, icon: a.icon }];
   };
 
-  return {
+  const api: Backend = {
     async loadDashboard() {
       return {
         profile: { ...state.profile },
@@ -734,6 +865,12 @@ export function createDemoBackend(): Backend {
           done: state.milestones.filter((m) => m.status === 'concluida').length,
         },
         counts: { portfolio: state.portfolio.length, feedbacks: state.feedbacks.length, oneOnOnes: state.oneOnOnes.filter((o) => o.status === 'realizada').length },
+        competency: await api.competencyMap().then((m) => ({
+          hasProfile: Boolean(m.profile),
+          total: m.competencies.length,
+          withEvidence: m.competencies.filter((c) => c.status !== 'sem_evidencia').length,
+          evidenced: m.competencies.filter((c) => c.status === 'evidenciada').length,
+        })),
       };
     },
     async completeOnboarding(i) {
@@ -881,6 +1018,65 @@ export function createDemoBackend(): Backend {
       if (kind === 'arvore') state.lifeTree = id ? state.lifeTree.filter((x) => x.id !== id) : [];
       else state.checkins = id ? state.checkins.filter((x) => x.id !== id) : [];
     },
+    async competencyMap() {
+      const goal = state.goal ? { title: state.goal.title, targetRole: state.goal.targetRole } : null;
+      if (!goal || !state.competencyProfile) return { goal, profile: null, competencies: [], pending: 0 };
+      return {
+        goal,
+        profile: { id: 'demo', roleLabel: goal.targetRole || goal.title, summary: 'Exemplo do modo demonstração: com o servidor ligado, a IA monta a lista específica do seu cargo-meta.', source: 'exemplo' as const },
+        competencies: DEMO_COMPETENCIES.map((c) => {
+          const ev = state.evidence.filter((e) => e.competencyKey === c.key && e.status === 'confirmada');
+          const kinds = new Set(ev.map((e) => e.sourceKind)).size;
+          const practical = ev.some((e) => e.sourceKind !== 'leitura');
+          return {
+            ...c,
+            confirmed: ev.length,
+            sourceKinds: kinds,
+            status: ev.length === 0 ? 'sem_evidencia' : ev.length >= 3 && kinds >= 2 && practical ? 'evidenciada' : 'em_desenvolvimento',
+            evidence: ev.map(({ id, sourceKind, sourceId, sourceTitle, rationale }) => ({ id, sourceKind, sourceId, sourceTitle, rationale })),
+          };
+        }),
+        pending: state.evidence.filter((e) => e.status === 'sugerida').length,
+      };
+    },
+    async ensureCompetencyProfile() {
+      if (!state.goal) throw new Error('Defina seu objetivo e o cargo-meta antes.');
+      state.competencyProfile = true;
+    },
+    async analyzeEvidence() {
+      if (!state.goal) throw new Error('Defina seu objetivo e o cargo-meta antes.');
+      state.competencyProfile = true;
+      const items: { kind: EvidenceSource; id: string; title: string; text: string }[] = [
+        ...state.journal.map((j) => ({ kind: 'diario' as const, id: j.id, title: j.body.slice(0, 80), text: [j.body, j.action, j.result, j.learning, j.skills.join(' ')].join(' ') })),
+        ...state.portfolio.map((p) => ({ kind: 'portfolio' as const, id: p.id, title: p.title, text: [p.title, p.description, p.result, p.skills.join(' ')].join(' ') })),
+        ...state.feedbacks.map((f) => ({ kind: 'feedback' as const, id: f.id, title: `Feedback: ${f.content.slice(0, 60)}`, text: f.content })),
+        ...state.oneOnOnes.filter((o) => o.status === 'realizada').map((o) => ({ kind: 'umum' as const, id: o.id ?? '', title: `Conversa 1:1: ${(o.summary ?? '').slice(0, 60)}`, text: `${o.summary ?? ''} ${o.agreements.map((a) => a.text).join(' ')}` })),
+      ].filter((i) => !state.scanned.has(`${i.kind}:${i.id}`));
+      let suggested = 0;
+      const n = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      for (const it of items) {
+        state.scanned.add(`${it.kind}:${it.id}`);
+        const text = n(it.text);
+        for (const c of DEMO_COMPETENCIES.filter((c) => c.words.some((w) => text.includes(w))).slice(0, 3)) {
+          state.evidence.push({ id: nextId(), competencyKey: c.key, sourceKind: it.kind, sourceId: it.id, sourceTitle: it.title, rationale: `Exemplo: o registro fala de ${c.name.toLowerCase()}.`, status: 'sugerida' });
+          suggested++;
+        }
+      }
+      return { analyzed: items.length, suggested };
+    },
+    async listSuggestions() {
+      return state.evidence.filter((e) => e.status === 'sugerida').map(({ status: _s, ...e }) => e);
+    },
+    async decideEvidence(id, accept) {
+      const ev = state.evidence.find((e) => e.id === id);
+      if (!ev) throw new Error('Evidência não encontrada.');
+      ev.status = accept ? 'confirmada' : 'descartada';
+      return { xp: accept ? award(`competencia:${ev.competencyKey}`, XP.competencia) : 0, unlocked: [] };
+    },
+    async removeEvidence(id) {
+      const ev = state.evidence.find((e) => e.id === id);
+      if (ev) ev.status = 'descartada';
+    },
     async issueCertificate() {
       const j = (k: JournalKind) => state.journal.filter((e) => e.kind === k).length;
       return {
@@ -920,4 +1116,5 @@ export function createDemoBackend(): Backend {
       if (u) u.celebrated = true;
     },
   };
+  return api;
 }

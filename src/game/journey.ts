@@ -31,6 +31,7 @@ export function buildJourney(d: Dashboard | null): Journey {
   const metasDone = d?.milestones.done ?? 0;
   const metasTotal = metasDone + (d?.milestones.open ?? 0);
   const has = (code: string) => Boolean(d?.unlockedCodes.includes(code));
+  const comp = d?.competency ?? { hasProfile: false, total: 0, withEvidence: 0, evidenced: 0 };
 
   const raw: Omit<JourneyLevel, 'index' | 'done'>[] = [
     {
@@ -54,6 +55,7 @@ export function buildJourney(d: Dashboard | null): Journey {
       steps: [
         { id: 'swot', label: 'Eu me conheço', icon: 'head-lightbulb', done: swot >= 1, href: '/swot' as Href },
         { id: 'leitura1', label: 'Primeira leitura', icon: 'radar', done: reads >= 1, href: '/radar' as Href },
+        { id: 'competencias', label: 'Competências do cargo-meta', icon: 'bullseye-arrow', done: comp.hasProfile, href: '/competencias' as Href },
         { id: 'meta1', label: 'Primeira meta', icon: 'map-marker-path', done: metasTotal > 0, href: '/metas' as Href },
         { id: 'mente', label: `Mente curiosa (${Math.min(reads, 5)}/5)`, icon: 'book-open-variant', done: reads >= 5, href: '/radar' as Href },
       ],
@@ -70,6 +72,7 @@ export function buildJourney(d: Dashboard | null): Journey {
         { id: 'revisao', label: 'Revisar a SWOT', icon: 'compass-rose', done: swot >= 2, href: '/swot' as Href },
         { id: 'portfolio', label: 'Primeiro item no portfólio', icon: 'briefcase-check', done: (d?.counts.portfolio ?? 0) > 0, href: '/portfolio' as Href },
         { id: 'feedback', label: 'Feedback que transforma', icon: 'message-star', done: has('feedback_que_transforma'), href: '/feedbacks' as Href },
+        { id: 'evidencias', label: `Evidências em competências (${Math.min(comp.withEvidence, 3)}/3)`, icon: 'check-decagram', done: comp.withEvidence >= 3, href: '/competencias' as Href },
       ],
     },
     {
@@ -103,6 +106,13 @@ export function buildJourney(d: Dashboard | null): Journey {
       steps: [
         { id: 'legado', label: `Construindo legado (${Math.min(journal, 10)}/10)`, icon: 'pillar', done: journal >= 10, href: '/diario/novo' },
         { id: 'curriculo', label: 'Currículo vivo com resumo', icon: 'file-account', done: Boolean(p?.cvSummary), href: '/curriculo' as Href },
+        {
+          id: 'gap',
+          label: comp.total ? `Competências evidenciadas (${comp.evidenced}/${comp.total})` : 'Competências evidenciadas',
+          icon: 'bullseye-arrow',
+          done: comp.total > 0 && comp.evidenced >= comp.total,
+          href: '/competencias' as Href,
+        },
         { id: 'metas3', label: `Metas concluídas (${Math.min(metasDone, 3)}/3)`, icon: 'flag-variant', done: metasDone >= 3, href: '/metas' as Href },
         { id: 'trilha', label: 'Trilha concluída', icon: 'road-variant', done: false, soon: true },
         { id: 'mentor', label: 'Revisão com o Mentor', icon: 'robot-happy-outline', done: false, soon: true },
