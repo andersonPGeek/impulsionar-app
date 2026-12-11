@@ -68,10 +68,17 @@ function excerpt(text: string) {
 }
 
 Deno.serve(async (req) => {
-  const secret = Deno.env.get('RADAR_CRON_SECRET');
-  if (!secret || req.headers.get('x-cron-secret') !== secret) return new Response('unauthorized', { status: 401 });
-
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+
+  // O segredo do agendamento fica só no Vault (radar_cron_secret); RADAR_CRON_SECRET é opcional.
+  const given = req.headers.get('x-cron-secret') ?? '';
+  const envSecret = Deno.env.get('RADAR_CRON_SECRET');
+  let authorized = Boolean(envSecret) && given === envSecret;
+  if (!authorized && given) {
+    const { data: ok } = await db.rpc('radar_cron_secret_ok', { p_secret: given });
+    authorized = ok === true;
+  }
+  if (!authorized) return new Response('unauthorized', { status: 401 });
   const { data: sources, error } = await db.from('radar_sources').select('id, name, feed_url, default_topics').eq('active', true);
   if (error) return Response.json({ error: error.message }, { status: 500 });
 

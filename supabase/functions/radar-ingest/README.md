@@ -6,7 +6,7 @@ Grava só título, trecho curto (até 280 caracteres), link e "por que importa";
 ## Implantar
 
 1. Deploy da função `radar-ingest` com `verify_jwt = false` (a proteção é o segredo abaixo).
-2. Criar o segredo `RADAR_CRON_SECRET` (valor aleatório) nas Edge Function secrets.
+2. O segredo fica no Vault (`radar_cron_secret`), criado pela migration `20261211000928_radar_cron.sql`, que também agenda a coleta a cada 3h. `RADAR_CRON_SECRET` na função é opcional.
 3. Guardar o mesmo valor no Vault e agendar a cada 3 horas:
 
 ```sql
