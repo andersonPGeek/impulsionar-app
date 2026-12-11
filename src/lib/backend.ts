@@ -396,7 +396,7 @@ async function callFunction(name: string, body: Record<string, unknown>, extraEr
       /* resposta sem corpo */
     }
     if (/Failed to send|Function not found|404/i.test(error.message) && !code) throw new Error('O servidor ainda está sendo configurado. Tente de novo em instantes.');
-    throw new Error(extraErrors[code] ?? IA_ERRORS[code] ?? traduz(error.message));
+    throw new Error(extraErrors[code] ?? IA_ERRORS[code] ?? (code ? `Falha no servidor (${code}). Tente de novo em instantes.` : traduz(error.message)));
   }
   return data as Row;
 }

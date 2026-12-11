@@ -166,6 +166,17 @@ async function send(admin: SupabaseClient, userId: string, conversationId: strin
     if (error) throw error;
     convId = conv.id as string;
   }
+  const isNew = !conversationId;
+  try {
+    return await reply(admin, userId, convId, history, message);
+  } catch (e) {
+    // Conversa nova sem nenhuma mensagem gravada não deve ficar no histórico.
+    if (isNew) await admin.from('mentor_conversations').delete().eq('id', convId);
+    throw e;
+  }
+}
+
+async function reply(admin: SupabaseClient, userId: string, convId: string, history: { role: 'user' | 'assistant'; content: string }[], message: string) {
 
   const context = await buildContext(admin, userId);
   const apiKey = Deno.env.get('ANTHROPIC_API_KEY');
@@ -194,7 +205,7 @@ async function send(admin: SupabaseClient, userId: string, conversationId: strin
   const { data: saved, error: insErr } = await admin
     .from('mentor_messages')
     .insert([
-      { conversation_id: convId, user_id: userId, role: 'user', content: message, created_at: new Date(now).toISOString() },
+      { conversation_id: convId, user_id: userId, role: 'user', content: message, extras: {}, created_at: new Date(now).toISOString() },
       { conversation_id: convId, user_id: userId, role: 'assistant', content: reply.resposta, extras, created_at: new Date(now + 1).toISOString() },
     ])
     .select('id, role, content, extras, created_at');
@@ -225,7 +236,7 @@ Deno.serve(async (req) => {
     if (body.action === 'enviar') return json(await send(admin, auth.user.id, body.conversation_id || undefined, body.message ?? ''));
     return json({ error: 'ação desconhecida' }, 400);
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String((e as { message: unknown }).message) : String(e);
     const client400 = ['mensagem_vazia', 'mensagem_longa', 'conversa_nao_encontrada'];
     if (client400.includes(msg)) return json({ error: msg }, 400);
     if (msg === 'limite_diario') return json({ error: msg }, 429);
@@ -233,7 +244,7 @@ Deno.serve(async (req) => {
     if (e instanceof Anthropic.RateLimitError) return json({ error: 'ia_ocupada' }, 503);
     if (e instanceof Anthropic.AuthenticationError) return json({ error: 'ia_indisponivel' }, 503);
     if (e instanceof Anthropic.APIError) return json({ error: 'ia_falhou' }, 503);
-    console.error('mentor', msg);
+    console.error('mentor', msg, e instanceof Error ? e.stack : JSON.stringify(e));
     return json({ error: 'falha_interna' }, 500);
   }
 });

@@ -1,3 +1,4 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
@@ -24,7 +25,8 @@ type Props = {
   variant?: Variant;
   loading?: boolean;
   disabled?: boolean;
-  icon?: React.ReactNode;
+  /** Nome de ícone (MaterialCommunityIcons) ou um elemento pronto. */
+  icon?: React.ReactNode | string;
 };
 
 /** Botão estilo jogo: gradiente, "borda 3D" embaixo e bounce no toque. */
@@ -49,7 +51,7 @@ export function GameButton({ title, onPress, variant = 'growth', loading, disabl
             <ActivityIndicator color={colors.white} />
           ) : (
             <View style={styles.row}>
-              {icon}
+              {typeof icon === 'string' ? <MaterialCommunityIcons name={icon as never} size={20} color={variant === 'gold' ? '#451A03' : colors.white} /> : icon}
               <Text style={[styles.label, variant === 'gold' && { color: '#451A03' }]}>{title}</Text>
             </View>
           )}
@@ -70,5 +72,5 @@ const styles = StyleSheet.create({
   },
   ghost: { backgroundColor: colors.white, borderWidth: 2, borderColor: colors.border },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  label: { fontFamily: fonts.headingBold, fontSize: 16, color: colors.white, letterSpacing: 0.5, textTransform: 'uppercase' },
+  label: { flexShrink: 1, textAlign: 'center', fontFamily: fonts.headingBold, fontSize: 16, color: colors.white, letterSpacing: 0.5, textTransform: 'uppercase' },
 });

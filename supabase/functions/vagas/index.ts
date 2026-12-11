@@ -163,7 +163,7 @@ async function jooble(key: string, keywords: string, location: string): Promise<
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ keywords, location, page: '1', ResultOnPage: '30' }),
   });
-  if (!res.ok) throw new Error(`jooble ${res.status}`);
+  if (!res.ok) throw new Error(`jooble ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const data = (await res.json()) as { jobs?: Record<string, unknown>[] };
   return (data.jobs ?? [])
     .filter((j) => j.title && j.link)
@@ -188,7 +188,7 @@ async function jooble(key: string, keywords: string, location: string): Promise<
 async function careerjet(key: string, keywords: string, location: string, userIp: string, userAgent: string): Promise<Job[]> {
   const qs = new URLSearchParams({ keywords, location, locale_code: 'pt_BR', page_size: '30', sort: 'relevance', user_ip: userIp, user_agent: userAgent });
   const res = await fetch(`https://search.api.careerjet.net/v4/query?${qs}`, { headers: { Authorization: `Basic ${btoa(`${key}:`)}` } });
-  if (!res.ok) throw new Error(`careerjet ${res.status}`);
+  if (!res.ok) throw new Error(`careerjet ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const data = (await res.json()) as { jobs?: Record<string, unknown>[] };
   return (data.jobs ?? [])
     .filter((j) => j.title && j.url)
@@ -221,8 +221,10 @@ function providers(req: Request): Provider[] {
   if (jk) out.push({ name: 'jooble', search: (q, l) => jooble(jk, q, l) });
   const ck = Deno.env.get('CAREERJET_API_KEY');
   if (ck) {
-    const ip = (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || '0.0.0.0';
-    const ua = req.headers.get('user-agent') ?? 'ImpulsionAR Carreira';
+    // A Careerjet recusa (403) sem o IP e o navegador de quem pediu a busca.
+    const ip =
+      (req.headers.get('cf-connecting-ip') || req.headers.get('x-real-ip') || (req.headers.get('x-forwarded-for') ?? '').split(',')[0]).trim() || '127.0.0.1';
+    const ua = (req.headers.get('user-agent') ?? '').trim() || 'Mozilla/5.0 (Linux; Android 14) ImpulsionAR Carreira';
     out.push({ name: 'careerjet', search: (q, l) => careerjet(ck, q, l === 'Brasil' ? '' : l, ip, ua) });
   }
   return out;
@@ -386,13 +388,13 @@ Deno.serve(async (req) => {
     if (body.action === 'buscar') return json(await search(req, admin, auth.user.id, Boolean(body.force)));
     return json({ error: 'ação desconhecida' }, 400);
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String((e as { message: unknown }).message) : String(e);
     if (msg === 'sem_objetivo') return json({ error: msg }, 400);
     if (['ia_indisponivel', 'ia_recusou', 'ia_incompleta'].includes(msg)) return json({ error: msg }, 503);
     if (e instanceof Anthropic.RateLimitError) return json({ error: 'ia_ocupada' }, 503);
     if (e instanceof Anthropic.AuthenticationError) return json({ error: 'ia_indisponivel' }, 503);
     if (e instanceof Anthropic.APIError) return json({ error: 'ia_falhou' }, 503);
-    console.error('vagas', msg);
+    console.error('vagas', msg, e instanceof Error ? e.stack : JSON.stringify(e));
     return json({ error: 'falha_interna' }, 500);
   }
 });
