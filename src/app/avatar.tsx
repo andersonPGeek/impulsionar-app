@@ -1,3 +1,4 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -79,9 +80,10 @@ export default function AvatarScreen() {
           <Animated.View key={`${archetype}-${tone}`} entering={FadeIn.duration(260)} style={styles.preview}>
             <Avatar archetype={archetype} tone={tone} size={150} animated />
             {suggested === archetype && (
-              <Animated.Text entering={FadeIn} style={styles.match}>
-                ✨ Combina com você
-              </Animated.Text>
+              <Animated.View entering={FadeIn} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <MaterialCommunityIcons name="star-four-points" size={14} color={colors.goldDark} />
+                <Text style={styles.match}>Combina com você</Text>
+              </Animated.View>
             )}
             <Text style={styles.name}>{a.name}</Text>
             <Text style={styles.tagline}>{a.tagline}</Text>

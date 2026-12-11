@@ -173,9 +173,10 @@ export default function RadarReader() {
 
           {item.whyItMatters && (
             <View style={styles.why}>
-              <Text style={styles.whyTitle}>
-                💡 Por que isso importa para sua carreira
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <MaterialCommunityIcons name="lightbulb-on-outline" size={16} color={colors.goldDark} />
+                <Text style={[styles.whyTitle, { flex: 1 }]}>Por que isso importa para sua carreira</Text>
+              </View>
               <Text style={styles.whyText}>{item.whyItMatters}</Text>
             </View>
           )}

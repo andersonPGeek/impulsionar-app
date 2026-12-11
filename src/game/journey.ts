@@ -10,7 +10,7 @@ import type { Dashboard } from '@/lib/backend';
  * O XP continua sendo a pontuação oficial (calculada no servidor) e aparece junto.
  */
 export type JourneyStep = { id: string; label: string; icon: string; done: boolean; soon?: boolean; href?: Href };
-export type JourneyLevel = { index: number; name: string; emoji: string; chapter: string; about: string; steps: JourneyStep[]; done: boolean };
+export type JourneyLevel = { index: number; name: string; icon: string; chapter: string; about: string; steps: JourneyStep[]; done: boolean };
 export type Journey = {
   levels: JourneyLevel[];
   /** Nível atual (0..5). No cume, fica em 5 com summit = true. */
@@ -36,7 +36,7 @@ export function buildJourney(d: Dashboard | null): Journey {
   const raw: Omit<JourneyLevel, 'index' | 'done'>[] = [
     {
       name: 'Explorador',
-      emoji: '🧭',
+      icon: 'compass',
       chapter: 'Primeiros passos',
       about: 'Você começa a mapear quem é e para onde quer ir.',
       steps: [
@@ -49,10 +49,11 @@ export function buildJourney(d: Dashboard | null): Journey {
     },
     {
       name: 'Protagonista',
-      emoji: '🌱',
+      icon: 'sprout',
       chapter: 'Autoconhecimento',
       about: 'Você conhece suas forças e assume o comando do plano.',
       steps: [
+        { id: 'trajetoria', label: 'Minha história (cargos e formação)', icon: 'timeline-text', done: has('minha_historia'), href: '/trajetoria' as Href },
         { id: 'swot', label: 'Eu me conheço', icon: 'head-lightbulb', done: swot >= 1, href: '/swot' as Href },
         { id: 'leitura1', label: 'Primeira leitura', icon: 'radar', done: reads >= 1, href: '/radar' as Href },
         { id: 'competencias', label: 'Competências do cargo-meta', icon: 'bullseye-arrow', done: comp.hasProfile, href: '/competencias' as Href },
@@ -62,7 +63,7 @@ export function buildJourney(d: Dashboard | null): Journey {
     },
     {
       name: 'Construtor',
-      emoji: '🧱',
+      icon: 'wall',
       chapter: 'Plano em ação',
       about: 'Você transforma o plano em resultados e evidências.',
       steps: [
@@ -77,11 +78,11 @@ export function buildJourney(d: Dashboard | null): Journey {
     },
     {
       name: 'Evolução contínua',
-      emoji: '🚀',
+      icon: 'rocket-launch',
       chapter: 'Aprendizado',
       about: 'Aprender e aplicar vira parte da sua rotina.',
       steps: [
-        { id: 'formacao', label: 'Aprendizado em movimento', icon: 'school', done: has('aprendizado_movimento'), soon: true },
+        { id: 'formacao', label: 'Aprendizado em movimento', icon: 'school', done: has('aprendizado_movimento'), href: '/trajetoria?aba=formacao' as Href },
         { id: 'micro', label: 'Conhecimento comprovado', icon: 'head-check', done: has('conhecimento_comprovado'), soon: true },
         { id: 'pratica', label: 'Da teoria à prática', icon: 'hammer-wrench', done: has('teoria_pratica'), soon: true },
         { id: 'atualizado', label: `Sempre atualizado (${Math.min(reads, 25)}/25)`, icon: 'newspaper-variant', done: reads >= 25, href: '/radar' as Href },
@@ -89,7 +90,7 @@ export function buildJourney(d: Dashboard | null): Journey {
     },
     {
       name: 'Multiplicador',
-      emoji: '✨',
+      icon: 'star-four-points',
       chapter: 'Mercado',
       about: 'Você testa seu valor no mercado e prepara as conversas certas.',
       steps: [
@@ -100,7 +101,7 @@ export function buildJourney(d: Dashboard | null): Journey {
     },
     {
       name: 'Jornada avançada',
-      emoji: '🏔️',
+      icon: 'image-filter-hdr',
       chapter: 'Rumo ao cume',
       about: 'A reta final: evidências sólidas e metas do objetivo concluídas.',
       steps: [

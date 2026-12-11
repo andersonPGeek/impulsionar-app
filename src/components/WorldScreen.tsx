@@ -35,7 +35,7 @@ export function WorldScreen({ title, subtitle, icon, items }: { title: string; s
             <MaterialCommunityIcons name="lock-outline" size={20} color={colors.muted} />
           </Animated.View>
         ))}
-        <Text style={styles.soon}>Fases chegando nas próximas versões 🚧</Text>
+        <Text style={styles.soon}>Fases chegando nas próximas versões</Text>
       </View>
     </ScrollView>
   );

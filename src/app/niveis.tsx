@@ -55,7 +55,7 @@ export default function Niveis() {
             <Polygon points={`${width * 0.62},10 ${width * 0.55},38 ${width * 0.6},32 ${width * 0.64},44 ${width * 0.69},34`} fill="rgba(255,255,255,0.3)" />
           </Svg>
           <View style={[styles.flag, journey.summit && styles.flagDone]}>
-            <Text style={{ fontSize: 30 }}>🚩</Text>
+            <MaterialCommunityIcons name="flag-variant" size={30} color={colors.white} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.summitTitle}>Cume: pronto(a) para o objetivo</Text>
@@ -101,16 +101,17 @@ function LevelRow({ level: l, current, summit, isBottom, avatar, delay }: RowPro
           ) : l.done ? (
             <MaterialCommunityIcons name="check-bold" size={24} color={colors.white} />
           ) : (
-            <Text style={{ fontSize: 22, opacity: 0.7 }}>{l.emoji}</Text>
+            <MaterialCommunityIcons name={l.icon as never} size={22} color={colors.muted} />
           )}
         </View>
         {!isBottom && <View style={[styles.line, reached ? styles.lineDone : styles.lineTodo]} />}
       </View>
       <View style={[styles.card, isCurrent && styles.cardCurrent, !reached && { opacity: 0.75 }]}>
         <Text style={styles.levelNum}>NÍVEL {l.index + 1}</Text>
-        <Text style={styles.levelName}>
-          {l.emoji} {l.name}
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <MaterialCommunityIcons name={l.icon as never} size={18} color={reached ? colors.goldDark : colors.muted} />
+          <Text style={styles.levelName}>{l.name}</Text>
+        </View>
         <Text style={styles.chapter}>Capítulo: {l.chapter}</Text>
         <Text style={styles.about}>{l.about}</Text>
         <View style={styles.steps}>

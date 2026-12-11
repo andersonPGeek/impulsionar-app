@@ -60,7 +60,7 @@ export default function Diario() {
               </View>
               {error && <Text style={styles.error}>{error}</Text>}
               {!entries && !error && <ActivityIndicator color={colors.growth} />}
-              {entries && list.length === 0 && <Text style={styles.empty}>Nenhum registro ainda. Que tal contar sua última conquista? ✍️</Text>}
+              {entries && list.length === 0 && <Text style={styles.empty}>Nenhum registro ainda. Que tal contar sua última conquista?</Text>}
             </View>
           </>
         }

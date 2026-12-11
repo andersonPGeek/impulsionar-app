@@ -160,7 +160,10 @@ export default function Inicio() {
 
           {onboarded && (
             <Animated.View entering={FadeInDown.duration(260)} style={styles.week}>
-              <Text style={styles.weekTitle}>📊 Sua semana</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <MaterialCommunityIcons name="chart-bar" size={18} color={colors.growthDark} />
+                <Text style={styles.weekTitle}>Sua semana</Text>
+              </View>
               <View style={styles.weekRow}>
                 <WeekStat value={`+${week.xp}`} label="XP" />
                 <WeekStat value={String(week.diario)} label="registros" />
@@ -171,7 +174,7 @@ export default function Inicio() {
                 {week.xp === 0
                   ? 'Semana começando! Uma missão rápida já coloca você em movimento.'
                   : week.xp >= 100
-                    ? 'Semana forte! Você está construindo sua trajetória com consistência. 💪'
+                    ? 'Semana forte! Você está construindo sua trajetória com consistência.'
                     : 'Bom ritmo! Mais um registro no diário esta semana faz diferença.'}
               </Text>
             </Animated.View>
@@ -179,13 +182,14 @@ export default function Inicio() {
 
           <SectionTitle icon="map-legend" title="Mapa da jornada" />
           <View style={styles.chapterRow}>
-            <Text style={styles.chapter}>
-              {journey.summit ? '🏔️ Cume alcançado' : `Nível ${journey.current + 1} · ${level.chapter}`}
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+              <MaterialCommunityIcons name={(journey.summit ? 'image-filter-hdr' : level.icon) as never} size={16} color={colors.goldDark} />
+              <Text style={styles.chapter}>{journey.summit ? 'Cume alcançado' : `Nível ${journey.current + 1} · ${level.chapter}`}</Text>
+            </View>
             <Text style={styles.chapterCount}>{journey.summit ? 'tudo verde' : `${level.steps.filter((s) => s.done).length}/${level.steps.length}`}</Text>
           </View>
           {journey.summit ? (
-            <Text style={styles.nextHint}>Você passou por toda a jornada e está pronto(a) para o seu objetivo{d?.goal?.targetRole ? `: ${d.goal.targetRole}` : ''}! 🎉</Text>
+            <Text style={styles.nextHint}>Você passou por toda a jornada e está pronto(a) para o seu objetivo{d?.goal?.targetRole ? `: ${d.goal.targetRole}` : ''}!</Text>
           ) : journey.waiting ? (
             <Text style={styles.nextHint}>Você fez tudo o que já está disponível neste nível. As missões com cadeado chegam nas próximas versões.</Text>
           ) : null}
@@ -265,7 +269,7 @@ export default function Inicio() {
             </Text>
           </View>
           {unlocked.length === 0 ? (
-            <Text style={styles.goalSub}>Suas medalhas aparecem aqui. Complete o primeiro passo para ganhar a primeira! 🏅</Text>
+            <Text style={styles.goalSub}>Suas medalhas aparecem aqui. Complete o primeiro passo para ganhar a primeira!</Text>
           ) : (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingRight: 20 }}>
               {unlocked.map((b, i) => (
@@ -309,7 +313,7 @@ function StartCard({ onPress }: { onPress: () => void }) {
     <Animated.View entering={FadeInDown.duration(260)} style={[style, { marginBottom: 8 }]}>
       <PressableScale haptic onPress={onPress} accessibilityRole="button" accessibilityLabel="Começar minha jornada">
         <LinearGradient colors={[colors.growthLight, colors.growthDark]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.start}>
-          <Text style={{ fontSize: 40 }}>🚀</Text>
+          <MaterialCommunityIcons name="rocket-launch" size={40} color={colors.white} />
           <View style={{ flex: 1 }}>
             <Text style={styles.startTitle}>Comece sua jornada</Text>
             <Text style={styles.startSub}>4 perguntas rápidas · +100 XP e sua primeira medalha</Text>
@@ -354,7 +358,9 @@ function StreakChip({ days }: { days: number }) {
   const style = useAnimatedStyle(() => ({ transform: [{ scale: s.value }] }));
   return (
     <View style={styles.streak} accessibilityLabel={`Sequência de ${days} dias`}>
-      <Animated.Text style={[{ fontSize: 16 }, style]}>🔥</Animated.Text>
+      <Animated.View style={style}>
+        <MaterialCommunityIcons name="fire" size={18} color="#F97316" />
+      </Animated.View>
       <Text style={styles.streakText}>{days}</Text>
     </View>
   );

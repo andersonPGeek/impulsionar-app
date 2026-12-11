@@ -80,7 +80,7 @@ export default function Onboarding() {
         <Animated.View key={step} entering={FadeInRight.duration(260)} exiting={FadeOutLeft.duration(150)}>
           {step === 0 && (
             <>
-              <Text style={styles.emoji}>👋</Text>
+              <StepIcon name="hand-wave" />
               <Text style={styles.q}>Como você quer ser chamado(a)?</Text>
               <Text style={styles.sub}>É o nome que aparece no app e nos seus certificados.</Text>
               <Field icon="account" placeholder="Seu nome" value={name} onChangeText={setName} autoFocus autoCapitalize="words" />
@@ -88,7 +88,7 @@ export default function Onboarding() {
           )}
           {step === 1 && (
             <>
-              <Text style={styles.emoji}>🧭</Text>
+              <StepIcon name="compass" />
               <Text style={styles.q}>Em que área você atua ou quer atuar?</Text>
               <View style={styles.chips}>
                 {[...AREAS, 'Outra'].map((a) => (
@@ -102,7 +102,7 @@ export default function Onboarding() {
           )}
           {step === 2 && (
             <>
-              <Text style={styles.emoji}>📍</Text>
+              <StepIcon name="map-marker-radius" />
               <Text style={styles.q}>Qual é o seu momento hoje?</Text>
               <Text style={styles.sub}>Você não precisa de um empregador para usar o app.</Text>
               <View style={{ gap: 10 }}>
@@ -117,13 +117,13 @@ export default function Onboarding() {
           )}
           {step === 3 && (
             <>
-              <Text style={styles.emoji}>🔔</Text>
+              <StepIcon name="bell-ring" />
               <Text style={styles.q}>Como prefere acompanhar sua evolução?</Text>
               <Text style={styles.sub}>Você pode mudar isso quando quiser.</Text>
               <Toggle label="Resumo semanal da minha carreira" value={weekly} onChange={setWeekly} />
               <Toggle label="Novidades do Radar da minha área" value={radar} onChange={setRadar} />
               <View style={styles.reward}>
-                <Text style={{ fontSize: 28 }}>🏅</Text>
+                <MaterialCommunityIcons name="medal" size={30} color={colors.goldDark} />
                 <Text style={styles.rewardText}>Ao concluir você ganha +100 XP e a medalha “O primeiro passo”.</Text>
               </View>
               {error && <Text style={styles.error}>{error}</Text>}
@@ -161,7 +161,7 @@ const styles = StyleSheet.create({
   fill: { height: '100%', borderRadius: 7, backgroundColor: colors.growth },
   count: { fontFamily: fonts.headingBold, color: colors.muted, fontSize: 13 },
   body: { padding: 24 },
-  emoji: { fontSize: 44, marginBottom: 8 },
+  stepIcon: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#DCFCE7', alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
   q: { fontFamily: fonts.heading, fontSize: 24, color: colors.deepOcean, marginBottom: 6 },
   sub: { fontFamily: fonts.body, fontSize: 14, color: colors.muted, marginBottom: 18 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12, marginBottom: 12 },
@@ -176,3 +176,11 @@ const styles = StyleSheet.create({
   rewardText: { flex: 1, fontFamily: fonts.bodySemi, fontSize: 14, color: '#92400E' },
   error: { marginTop: 12, fontFamily: fonts.bodyMedium, color: colors.danger },
 });
+
+function StepIcon({ name }: { name: string }) {
+  return (
+    <View style={styles.stepIcon}>
+      <MaterialCommunityIcons name={name as never} size={34} color={colors.growthDark} />
+    </View>
+  );
+}

@@ -6,6 +6,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { code: 'eu_me_conheco', name: 'Eu me conheço', criterion: 'Concluir SWOT inicial', category: 'Autoconhecimento', icon: 'head-lightbulb' },
   { code: 'norte_definido', name: 'Norte definido', criterion: 'Confirmar primeiro objetivo de carreira', category: 'Planejamento', icon: 'compass' },
   { code: 'primeiro_capitulo', name: 'Meu primeiro capítulo', criterion: 'Confirmar primeiro registro do diário', category: 'Registro de trajetória', icon: 'notebook-edit' },
+  { code: 'minha_historia', name: 'Minha história', criterion: 'Registrar a trajetória profissional e a formação acadêmica', category: 'Registro de trajetória', icon: 'timeline-text' },
   { code: 'resultado_que_importa', name: 'Resultado que importa', criterion: 'Confirmar primeira conquista profissional no portfólio', category: 'Realização autodeclarada ou validada', icon: 'star-circle' },
   { code: 'construindo_legado', name: 'Construindo meu legado', criterion: 'Registrar 10 realizações distintas no portfólio', category: 'Marco de trajetória', icon: 'pillar' },
   { code: 'feedback_que_transforma', name: 'Feedback que transforma', criterion: 'Registrar primeiro feedback confirmado', category: 'Desenvolvimento', icon: 'message-star' },

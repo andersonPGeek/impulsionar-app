@@ -20,6 +20,7 @@ alter table public.role_competency_profiles enable row level security;
 drop policy if exists "competências do cargo: leitura" on public.role_competency_profiles;
 create policy "competências do cargo: leitura" on public.role_competency_profiles for select to authenticated using (true);
 revoke insert, update, delete on public.role_competency_profiles from anon, authenticated;
+grant select on public.role_competency_profiles to authenticated;
 
 alter table public.career_goals add column if not exists competency_profile_id uuid references public.role_competency_profiles (id) on delete set null;
 
@@ -43,6 +44,7 @@ alter table public.competency_evidence enable row level security;
 drop policy if exists "evidências: dono lê" on public.competency_evidence;
 create policy "evidências: dono lê" on public.competency_evidence for select to authenticated using ((select auth.uid()) = user_id);
 revoke insert, update, delete on public.competency_evidence from anon, authenticated;
+grant select on public.competency_evidence to authenticated;
 
 -- Itens já analisados pela IA (para não reenviar o mesmo texto).
 create table if not exists public.competency_scans (
@@ -95,7 +97,7 @@ begin
     from jsonb_array_elements(v_prof.competencies) with ordinality as c(comp, ord)
     left join lateral (
       select count(*)::int as n, count(distinct ce.source_kind)::int as kinds,
-             count(*) filter (where ce.source_kind <> 'leitura')::int as practical,
+             count(*) filter (where ce.source_kind not in ('leitura', 'formacao'))::int as practical,
              jsonb_agg(jsonb_build_object('id', ce.id, 'source_kind', ce.source_kind, 'source_id', ce.source_id,
                                           'source_title', ce.source_title, 'rationale', ce.rationale, 'decided_at', ce.decided_at)
                        order by ce.decided_at desc) as list

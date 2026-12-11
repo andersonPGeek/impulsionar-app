@@ -3,7 +3,9 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
 
-import type { CertificateSnapshot, PortfolioItem } from './backend';
+import type { CertificateSnapshot } from './backend';
+import type { CvData, CvEntry } from './cv';
+import { ICON_PATHS } from './iconPaths';
 import { LOGO_DATA_URI } from './logoData';
 
 const esc = (s: unknown) =>
@@ -16,25 +18,11 @@ const esc = (s: unknown) =>
 const date = (iso: string, long = true) =>
   new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString('pt-BR', long ? { day: '2-digit', month: 'long', year: 'numeric' } : { month: 'short', year: 'numeric' });
 
-/** Ícone de cada medalha no PDF (o PDF não usa a fonte de ícones do app). */
-const MEDAL: Record<string, string> = {
-  primeiro_passo: '👣',
-  eu_me_conheco: '💡',
-  norte_definido: '🧭',
-  primeiro_capitulo: '📓',
-  resultado_que_importa: '⭐',
-  construindo_legado: '🏛️',
-  feedback_que_transforma: '💬',
-  conversa_evolucao: '🗣️',
-  olhar_futuro: '🔭',
-  pronto_conversa: '🎤',
-  aprendizado_movimento: '🎓',
-  mente_curiosa: '📖',
-  sempre_atualizado: '📰',
-  conhecimento_comprovado: '🧠',
-  teoria_pratica: '🛠️',
-  missao_cumprida: '🏁',
-};
+/** Ícone do app em SVG (o PDF não carrega a fonte de ícones). */
+export function iconSvg(name: string, size: number, color: string) {
+  const d = ICON_PATHS[name] ?? ICON_PATHS.medal;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" style="display:block"><path fill="${color}" d="${d}"/></svg>`;
+}
 
 const BRAND = `<div class="brand"><img src="${LOGO_DATA_URI}"/><span>Impulsion<b>AR</b></span></div>`;
 
@@ -59,7 +47,7 @@ export function certificateHtml(c: CertificateSnapshot, levelName: string) {
   const medals = c.medalhas.length
     ? c.medalhas
         .map(
-          (m) => `<div class="medal"><div class="disc">${MEDAL[m.code] ?? '🏅'}</div><div><div class="mname">${esc(m.name)}</div><div class="mmeta">${esc(m.category)} · ${date(m.unlocked_at, false)}</div></div></div>`,
+          (m) => `<div class="medal"><div class="disc">${iconSvg(m.icon, 17, '#FFFFFF')}</div><div><div class="mname">${esc(m.name)}</div><div class="mmeta">${esc(m.category)} · ${date(m.unlocked_at, false)}</div></div></div>`,
         )
         .join('')
     : '<p class="muted">As medalhas conquistadas aparecerão aqui.</p>';
@@ -114,61 +102,82 @@ export function certificateHtml(c: CertificateSnapshot, levelName: string) {
 }
 
 
-export type CvData = {
-  name: string;
-  headline: string;
-  summary: string | null;
-  goal: string | null;
-  items: PortfolioItem[];
-  skills: string[];
-  medals: { name: string; category: string }[];
-};
+const entries = (title: string, icon: string, list: CvEntry[]) =>
+  list.length
+    ? `${h2(title, icon)}${list
+        .map(
+          (i) => `<div class="item"><div class="row"><b>${esc(i.title)}</b><span>${esc(i.period)}</span></div>
+          ${i.org || i.tag ? `<div class="org">${esc([i.org, i.tag].filter(Boolean).join(' · '))}</div>` : ''}
+          ${i.text ? `<p>${esc(i.text)}</p>` : ''}
+          ${i.bullets.length ? `<ul>${i.bullets.map((b) => `<li>${esc(b)}</li>`).join('')}</ul>` : ''}
+          ${i.result ? `<p class="res">Resultado: ${esc(i.result)}</p>` : ''}</div>`,
+        )
+        .join('')}`
+    : '';
+const h2 = (title: string, icon: string) => `<h2><span class="ic">${iconSvg(icon, 13, '#16A34A')}</span>${esc(title)}</h2>`;
+const chips = (list: string[], cls = '') => `<div class="chips">${list.map((s) => `<span class="chip ${cls}">${esc(s)}</span>`).join('')}</div>`;
 
-const period = (i: PortfolioItem) =>
-  i.startDate ? `${date(i.startDate, false)} – ${i.endDate ? date(i.endDate, false) : 'atual'}` : i.endDate ? date(i.endDate, false) : '';
-
-/** Currículo vivo em A4 retrato. */
+/** Currículo vivo em A4 retrato, com todas as seções que o app conhece. */
 export function cvHtml(cv: CvData) {
-  const section = (title: string, list: PortfolioItem[]) =>
-    list.length
-      ? `<h2>${title}</h2>${list
-          .map(
-            (i) => `<div class="item"><div class="row"><b>${esc(i.title)}</b><span>${esc(period(i))}</span></div>
-            ${i.organization ? `<div class="org">${esc(i.organization)}</div>` : ''}
-            ${i.description ? `<p>${esc(i.description)}</p>` : ''}
-            ${i.result ? `<p class="res">Resultado: ${esc(i.result)}</p>` : ''}</div>`,
-          )
-          .join('')}`
-      : '';
-  const exp = cv.items.filter((i) => i.kind === 'experiencia');
-  const proj = cv.items.filter((i) => i.kind === 'projeto' || i.kind === 'resultado' || i.kind === 'reconhecimento');
-  const edu = cv.items.filter((i) => i.kind === 'formacao');
+  const contact = [
+    cv.contact.city && ['map-marker', cv.contact.city],
+    cv.contact.email && ['email-outline', cv.contact.email],
+    cv.contact.phone && ['phone', cv.contact.phone],
+    cv.contact.linkedin && ['linkedin', cv.contact.linkedin],
+  ].filter(Boolean) as [string, string][];
   return `<!DOCTYPE html><html><head><meta charset="utf-8"/><style>
   ${BASE_CSS}
   @page { size: A4; margin: 16mm; }
   header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #2ECC70; padding-bottom: 12px; }
   h1 { font-size: 26px; }
   .head { font-size: 13px; color: #65758B; margin-top: 2px; }
-  h2 { font-size: 12px; letter-spacing: 2px; color: #2ECC70; margin: 18px 0 8px; text-transform: uppercase; }
+  .contact { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 10px; color: #374151; }
+  .contact span { display: inline-flex; align-items: center; gap: 4px; }
+  h2 { display: flex; align-items: center; gap: 6px; font-size: 12px; letter-spacing: 2px; color: #16A34A; margin: 18px 0 8px; text-transform: uppercase; break-after: avoid; }
+  .ic { display: inline-flex; }
   p { font-size: 11px; color: #374151; line-height: 1.5; margin-top: 3px; }
+  ul { margin: 4px 0 0 16px; } li { font-size: 11px; color: #374151; line-height: 1.5; }
   .item { margin-bottom: 10px; break-inside: avoid; }
-  .row { display: flex; justify-content: space-between; font-size: 12px; }
-  .row span { color: #65758B; font-size: 10px; }
-  .org { font-size: 11px; color: #65758B; }
+  .row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
+  .row span { color: #65758B; font-size: 10px; white-space: nowrap; }
+  .org { font-size: 11px; color: #1B5A94; font-weight: 600; }
   .res { color: #16A34A; font-weight: 600; }
+  .sub { font-size: 10px; font-weight: 700; color: #65758B; margin: 6px 0 4px; letter-spacing: 1px; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { font-size: 10px; border: 1px solid #E1E7EF; border-radius: 99px; padding: 3px 8px; }
+  .chip.ok { border-color: #86EFAC; background: #F0FDF4; color: #166534; }
+  .quote { border-left: 3px solid #2ECC70; padding: 4px 10px; margin-bottom: 6px; break-inside: avoid; }
+  .quote small { color: #65758B; font-size: 9px; }
+  .medals { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  .medal { display: flex; align-items: center; gap: 6px; font-size: 10px; break-inside: avoid; }
+  .disc { width: 20px; height: 20px; border-radius: 10px; background: linear-gradient(135deg,#FDE68A,#FBBF24,#D97706); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
   .foot { margin-top: 24px; font-size: 9px; color: #65758B; text-align: center; }
   </style></head><body>
-  <header><div><h1>${esc(cv.name)}</h1><div class="head">${esc(cv.headline)}</div></div>${BRAND}</header>
-  ${cv.summary ? `<h2>Resumo</h2><p>${esc(cv.summary)}</p>` : ''}
-  ${cv.goal ? `<h2>Objetivo</h2><p>${esc(cv.goal)}</p>` : ''}
-  ${section('Experiência', exp)}
-  ${section('Projetos e resultados', proj)}
-  ${section('Formação', edu)}
-  ${cv.skills.length ? `<h2>Competências</h2><div class="chips">${cv.skills.map((s) => `<span class="chip">${esc(s)}</span>`).join('')}</div>` : ''}
-  ${cv.medals.length ? `<h2>Conquistas na plataforma</h2><div class="chips">${cv.medals.map((m) => `<span class="chip">🏅 ${esc(m.name)}</span>`).join('')}</div>` : ''}
-  <p class="foot">Currículo gerado pelo ImpulsionAR Carreira em ${date(new Date().toISOString())}. Informações autodeclaradas pelo profissional.</p>
+  <header><div><h1>${esc(cv.name)}</h1><div class="head">${esc(cv.headline)}</div>
+    ${contact.length ? `<div class="contact">${contact.map(([i, t]) => `<span>${iconSvg(i, 11, '#1B5A94')}${esc(t)}</span>`).join('')}</div>` : ''}
+  </div>${BRAND}</header>
+  ${cv.summary ? `${h2('Resumo', 'account-tie')}<p>${esc(cv.summary)}</p>` : ''}
+  ${cv.goal ? `${h2('Objetivo', 'bullseye-arrow')}<p>${esc(cv.goal)}</p>` : ''}
+  ${entries('Experiência profissional', 'briefcase-variant', cv.experiences)}
+  ${entries('Formação acadêmica', 'school', cv.education)}
+  ${entries('Cursos e certificações', 'certificate', cv.courses)}
+  ${entries('Projetos e resultados', 'rocket-launch', cv.projects)}
+  ${
+    cv.technical.length || cv.behavioral.length || cv.skills.length
+      ? `${h2('Competências', 'tools')}
+    ${cv.technical.length ? `<div class="sub">TÉCNICAS COM EVIDÊNCIA</div>${chips(cv.technical, 'ok')}` : ''}
+    ${cv.behavioral.length ? `<div class="sub">COMPORTAMENTAIS COM EVIDÊNCIA</div>${chips(cv.behavioral, 'ok')}` : ''}
+    ${cv.skills.length ? `<div class="sub">OUTRAS HABILIDADES</div>${chips(cv.skills)}` : ''}`
+      : ''
+  }
+  ${cv.strengths.length ? `${h2('Pontos fortes', 'head-lightbulb')}<ul>${cv.strengths.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
+  ${cv.recognitions.length ? `${h2('Reconhecimentos recebidos', 'message-star')}${cv.recognitions.map((r) => `<div class="quote"><p>“${esc(r.text)}”</p><small>— ${esc(r.from)}</small></div>`).join('')}` : ''}
+  ${
+    cv.medals.length
+      ? `${h2('Conquistas na plataforma', 'medal')}<div class="medals">${cv.medals.map((m) => `<div class="medal"><div class="disc">${iconSvg(m.icon, 12, '#FFFFFF')}</div><span><b>${esc(m.name)}</b> · ${esc(m.category)}</span></div>`).join('')}</div>`
+      : ''
+  }
+  <p class="foot">Currículo gerado pelo ImpulsionAR Carreira em ${date(new Date().toISOString())}. Informações autodeclaradas pelo profissional; competências "com evidência" foram confirmadas por ele a partir dos próprios registros.</p>
   </body></html>`;
 }
 

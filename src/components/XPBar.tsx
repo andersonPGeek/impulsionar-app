@@ -1,3 +1,4 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
 import { type LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
@@ -20,7 +21,7 @@ import { colors, fonts, radius } from '@/theme';
 export function XPBar({ xp, journey, dark = false }: { xp: number; journey: Journey; dark?: boolean }) {
   const cur = journey.levels[journey.current];
   const next = journey.levels[journey.current + 1];
-  const level = { name: journey.summit ? 'Cume' : cur.name, emoji: journey.summit ? '🚩' : cur.emoji, progress: journey.progress };
+  const level = { name: journey.summit ? 'Cume' : cur.name, icon: journey.summit ? 'flag-variant' : cur.icon, progress: journey.progress };
   const reduce = useReducedMotion();
   const [width, setWidth] = useState(0);
   const fill = useSharedValue(0);
@@ -50,9 +51,10 @@ export function XPBar({ xp, journey, dark = false }: { xp: number; journey: Jour
   return (
     <View accessible accessibilityLabel={`Nível ${level.name}, ${xp} XP`}>
       <View style={styles.header}>
-        <Text style={[styles.level, { color: textColor }]}>
-          {level.emoji} {level.name}
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
+          <MaterialCommunityIcons name={level.icon as never} size={16} color={dark ? colors.gold : colors.goldDark} />
+          <Text style={[styles.level, { color: textColor }]}>{level.name}</Text>
+        </View>
         <Animated.Text style={[styles.xp, xpStyle]}>{xp} XP</Animated.Text>
       </View>
       <View

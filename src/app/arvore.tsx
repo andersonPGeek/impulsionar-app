@@ -29,7 +29,8 @@ const PILLARS = [
   { id: 'financeiro', label: 'Recursos financeiros', short: 'Finanças', icon: 'cash' },
   { id: 'contribuicao', label: 'Contribuição social', short: 'Contribuição', icon: 'hand-heart-outline' },
 ];
-const MOODS = ['😞', '🙁', '😐', '🙂', '😄'];
+const MOODS = ['emoticon-sad-outline', 'emoticon-confused-outline', 'emoticon-neutral-outline', 'emoticon-happy-outline', 'emoticon-excited-outline'];
+const MOOD_COLOR = ['#EF4444', '#F97316', '#EAB308', '#22C55E', '#16A34A'];
 const MOOD_LABEL = ['Muito mal', 'Mal', 'Mais ou menos', 'Bem', 'Muito bem'];
 const fmt = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' });
 
@@ -94,7 +95,7 @@ export default function Arvore() {
       setMsg(
         mood <= 2
           ? 'Obrigado por compartilhar. Dias difíceis acontecem. Se quiser conversar com alguém agora, o CVV atende 24 horas pelo telefone 188 ou pelo chat, de graça e com sigilo.'
-          : 'Check-in registrado. Cuidar de você também faz parte da carreira. 💚',
+          : 'Check-in registrado. Cuidar de você também faz parte da carreira.',
       );
       setMood(null);
       setReason('');
@@ -137,7 +138,7 @@ export default function Arvore() {
             <View style={styles.moods}>
               {MOODS.map((m, i) => (
                 <PressableScale key={m} haptic onPress={() => setMood(i + 1)} accessibilityLabel={MOOD_LABEL[i]} style={[styles.mood, mood === i + 1 && styles.moodOn]}>
-                  <Text style={{ fontSize: 28 }}>{m}</Text>
+                  <MaterialCommunityIcons name={m as never} size={30} color={mood === i + 1 ? MOOD_COLOR[i] : colors.muted} />
                 </PressableScale>
               ))}
             </View>
@@ -157,7 +158,7 @@ export default function Arvore() {
               <View style={styles.history}>
                 {checkins.slice(0, 7).reverse().map((c) => (
                   <View key={c.id} style={{ alignItems: 'center' }}>
-                    <Text style={{ fontSize: 18 }}>{MOODS[c.mood - 1]}</Text>
+                    <MaterialCommunityIcons name={MOODS[c.mood - 1] as never} size={20} color={MOOD_COLOR[c.mood - 1]} />
                     <Text style={styles.small}>{fmt(c.createdAt)}</Text>
                   </View>
                 ))}

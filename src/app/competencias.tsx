@@ -19,6 +19,8 @@ const SOURCE: Record<EvidenceSource, { label: string; icon: string }> = {
   umum: { label: 'Conversa 1:1', icon: 'account-voice' },
   leitura: { label: 'Leitura', icon: 'book-open-variant' },
   swot: { label: 'SWOT (forças)', icon: 'head-lightbulb' },
+  experiencia: { label: 'Experiência', icon: 'briefcase-variant' },
+  formacao: { label: 'Formação', icon: 'school' },
 };
 const STATUS: Record<CompetencyStatus, { label: string; color: string; bg: string }> = {
   sem_evidencia: { label: 'Sem evidência', color: colors.muted, bg: colors.soft },
@@ -204,7 +206,7 @@ export default function Competencias() {
                 onPress={analyze}
               />
               <Text style={styles.hint}>
-                A IA lê diário, portfólio, feedbacks, conversas 1:1, leituras e as forças da SWOT. Árvore da Vida, fraquezas e ameaças nunca são analisadas.
+                A IA lê trajetória, formação, diário, portfólio, feedbacks, conversas 1:1, leituras e as forças da SWOT. Árvore da Vida, fraquezas e ameaças nunca são analisadas.
               </Text>
               {notice && <Text style={styles.notice}>{notice}</Text>}
 
@@ -258,7 +260,6 @@ export default function Competencias() {
                   <View style={styles.chips}>
                     {mySkills.map((k) => (
                       <Text key={k.name} style={[styles.skill, k.match && styles.skillMatch]}>
-                        {k.match ? '✓ ' : ''}
                         {k.name}
                         {k.count > 1 ? ` ×${k.count}` : ''}
                       </Text>

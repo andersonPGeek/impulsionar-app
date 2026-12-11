@@ -118,7 +118,7 @@ export default function Radar() {
           items ? (
             <Text style={styles.empty}>
               {tab === 'novas'
-                ? 'Você está em dia com seus interesses! Novas notícias chegam ao longo do dia. Veja também a aba Explorar. 📡'
+                ? 'Você está em dia com seus interesses! Novas notícias chegam ao longo do dia. Veja também a aba Explorar.'
                 : tab === 'explorar'
                   ? 'Nenhuma notícia nova no momento.'
                 : tab === 'salvas'

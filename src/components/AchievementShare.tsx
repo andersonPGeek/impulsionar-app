@@ -100,7 +100,7 @@ export function AchievementShare({
         const perm = await MediaLibrary.requestPermissionsAsync(true);
         if (!perm.granted) throw new Error("sem permissão");
         await MediaLibrary.Asset.create(uri);
-        setMsg("Imagem salva na galeria ✅");
+        setMsg("Imagem salva na galeria.");
       } catch {
         // Sem acesso à galeria (ex.: Expo Go no Android): abre o menu do sistema para salvar.
         await Sharing.shareAsync(uri, {

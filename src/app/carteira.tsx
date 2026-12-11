@@ -41,9 +41,10 @@ export default function Carteira() {
           <Text style={styles.detailTitle}>{selected.name}</Text>
           <Text style={styles.detailText}>Como desbloquear: {selected.criterion}</Text>
           <Text style={styles.detailCat}>Certificado: {selected.category}</Text>
-          <Text style={styles.detailState}>
-            🔒 Ainda bloqueada. Complete o critério acima para ganhar esta medalha.
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <MaterialCommunityIcons name="lock" size={14} color={colors.muted} />
+            <Text style={[styles.detailState, { flex: 1 }]}>Ainda bloqueada. Complete o critério acima para ganhar esta medalha.</Text>
+          </View>
         </Animated.View>
       )}
       <View style={styles.grid}>

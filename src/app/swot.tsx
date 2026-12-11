@@ -280,10 +280,12 @@ function Matrix({ swot }: { swot: SwotInput }) {
               {q.private && <MaterialCommunityIcons name="lock" size={12} color={q.color} />}
             </View>
             {items.slice(0, 5).map((it) => (
-              <Text key={it.text} style={styles.cellItem} numberOfLines={2}>
-                {it.priority === 3 ? '★ ' : '• '}
-                {it.text}
-              </Text>
+              <View key={it.text} style={{ flexDirection: 'row', gap: 4, alignItems: 'flex-start' }}>
+                <MaterialCommunityIcons name={it.priority === 3 ? 'star' : 'circle-small'} size={13} color={it.priority === 3 ? colors.goldDark : colors.muted} style={{ marginTop: 2 }} />
+                <Text style={[styles.cellItem, { flex: 1 }]} numberOfLines={2}>
+                  {it.text}
+                </Text>
+              </View>
             ))}
             {items.length > 5 && <Text style={styles.cellMore}>+{items.length - 5}</Text>}
           </View>

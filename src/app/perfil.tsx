@@ -40,7 +40,7 @@ export default function Perfil() {
   const update = async (next: ReminderPrefs) => {
     setRem(next);
     const ok = await applyReminders(next).catch(() => false);
-    setNote(ok ? 'Lembretes atualizados ✅' : 'Sem permissão de notificações. Libere nas configurações do celular.');
+    setNote(ok ? 'Lembretes atualizados.' : 'Sem permissão de notificações. Libere nas configurações do celular.');
   };
 
   return (

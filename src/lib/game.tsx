@@ -15,6 +15,8 @@ import {
   type PortfolioInput,
   type FeedbackInput,
   type OneOnOne,
+  type Experience,
+  type Education,
   type Unlocked,
   traduz,
 } from './backend';
@@ -40,6 +42,8 @@ type GameState = {
   addFeedback: (i: FeedbackInput) => Promise<AwardResult>;
   saveOneOnOne: (i: OneOnOne) => Promise<AwardResult>;
   decideEvidence: (id: string, accept: boolean) => Promise<AwardResult>;
+  saveExperience: (i: Experience) => Promise<AwardResult>;
+  saveEducation: (i: Education) => Promise<AwardResult>;
   setAvatar: (avatar: string) => Promise<void>;
   /** Fila de celebrações: uma por vez, sem animações concorrentes (spec 5.5). */
   celebration: Unlocked | null;
@@ -138,6 +142,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
       addFeedback: (i) => run(() => backend.addFeedback(i)),
       saveOneOnOne: (i) => run(() => backend.saveOneOnOne(i)),
       decideEvidence: (id, accept) => run(() => backend.decideEvidence(id, accept)),
+      saveExperience: (i) => run(() => backend.saveExperience(i)),
+      saveEducation: (i) => run(() => backend.saveEducation(i)),
       setRadarTopics: async (topics) => {
         await run(async () => {
           await backend.setRadarTopics(topics);

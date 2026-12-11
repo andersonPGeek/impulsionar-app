@@ -26,7 +26,7 @@ export default function Carreira() {
   const p = d?.profile;
   const journey = buildJourney(d);
   const lv = journey.levels[journey.current];
-  const level = { emoji: journey.summit ? '🚩' : lv.emoji, name: journey.summit ? 'Cume: pronto(a) para o objetivo' : `Nível ${journey.current + 1} · ${lv.name}` };
+  const level = { icon: journey.summit ? 'flag-variant' : lv.icon, name: journey.summit ? 'Cume: pronto(a) para o objetivo' : `Nível ${journey.current + 1} · ${lv.name}` };
   const av = parseAvatar(p?.avatar);
   const medals = d?.unlockedCodes.length ?? 0;
 
@@ -35,6 +35,8 @@ export default function Carreira() {
     { label: 'Dados básicos', ok: Boolean(p?.onboarded), href: '/onboarding' as Href },
     { label: 'Avatar', ok: Boolean(av), href: '/avatar' as Href },
     { label: 'Objetivo', ok: Boolean(d?.goal), href: '/objetivo' as Href },
+    { label: 'Trajetória', ok: (d?.counts.experiences ?? 0) > 0, href: '/trajetoria' as Href },
+    { label: 'Formação', ok: (d?.counts.education ?? 0) > 0, href: '/trajetoria?aba=formacao' as Href },
     { label: 'SWOT', ok: d?.swotVersion != null, href: '/swot' as Href },
     { label: 'Primeira meta', ok: (d?.milestones.open ?? 0) + (d?.milestones.done ?? 0) > 0, href: '/metas' as Href },
     { label: 'Diário', ok: (d?.journalCount ?? 0) > 0, href: '/diario/novo' as Href },
@@ -73,6 +75,16 @@ export default function Carreira() {
       done: Boolean(d?.goal),
     },
     {
+      id: 'trajetoria',
+      title: 'Trajetória',
+      text: d?.counts.experiences || d?.counts.education ? `${d.counts.experiences} cargos · ${d.counts.education} formações` : 'Cargos, empresas e formação',
+      icon: 'timeline-text',
+      color: '#2563EB',
+      bg: '#DBEAFE',
+      href: '/trajetoria' as Href,
+      done: Boolean(d?.counts.experiences && d?.counts.education),
+    },
+    {
       id: 'competencias',
       title: 'Minhas competências',
       text: d?.competency.hasProfile ? `${d.competency.withEvidence} de ${d.competency.total} com evidência` : 'Você x cargo-meta: o gap',
@@ -80,7 +92,7 @@ export default function Carreira() {
       color: colors.purple,
       bg: '#F3E8FF',
       href: '/competencias' as Href,
-      badge: d?.competency.evidenced ? `${d.competency.evidenced} ✓` : undefined,
+      badge: d?.competency.evidenced ? `${d.competency.evidenced} evidenciadas` : undefined,
     },
     {
       id: 'metas',
@@ -90,7 +102,7 @@ export default function Carreira() {
       color: '#16A34A',
       bg: '#DCFCE7',
       href: '/metas',
-      badge: d?.milestones.done ? `${d.milestones.done} ✓` : undefined,
+      badge: d?.milestones.done ? `${d.milestones.done} concluídas` : undefined,
     },
     {
       id: 'swot',
@@ -127,9 +139,10 @@ export default function Carreira() {
             <Text style={styles.role} numberOfLines={1}>
               {p?.jobTitle ? `${p.jobTitle}${p.area ? ` · ${p.area}` : ''}` : (p?.area ?? 'Complete seu perfil')}
             </Text>
-            <Text style={styles.level}>
-              {level.emoji} {level.name}
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+              <MaterialCommunityIcons name={level.icon as never} size={14} color={colors.gold} />
+              <Text style={styles.level}>{level.name}</Text>
+            </View>
           </View>
         </View>
         <View style={styles.stats}>

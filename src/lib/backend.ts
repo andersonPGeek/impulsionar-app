@@ -16,6 +16,7 @@ export type Profile = {
   avatar: string | null;
   radarTopics: string[];
   cvSummary: string | null;
+  cvContact: CvContact;
 };
 export type MilestoneStatus = 'ativa' | 'pausada' | 'concluida';
 export type Milestone = {
@@ -122,9 +123,36 @@ export type Swot = SwotInput & { version: number; createdAt: string };
 export type Unlocked = { id: string; code: string; name: string; criterion: string; icon: string };
 export type AwardResult = { xp: number; unlocked: Unlocked[] };
 
+export type CvContact = { city?: string; email?: string; phone?: string; linkedin?: string };
+export type EmploymentType = 'clt' | 'pj' | 'estagio' | 'temporario' | 'freelancer' | 'voluntario' | 'outro';
+export type Experience = {
+  id: string | null;
+  company: string;
+  roleTitle: string;
+  employmentType: EmploymentType | null;
+  location: string | null;
+  startDate: string;
+  endDate: string | null;
+  description: string | null;
+  achievements: string[];
+  skills: string[];
+};
+export type EducationLevel = 'ensino_medio' | 'tecnico' | 'tecnologo' | 'graduacao' | 'pos_graduacao' | 'mba' | 'mestrado' | 'doutorado' | 'curso_livre' | 'certificacao';
+export type Education = {
+  id: string | null;
+  institution: string;
+  course: string;
+  level: EducationLevel;
+  status: 'concluido' | 'cursando' | 'trancado';
+  startDate: string | null;
+  endDate: string | null;
+  description: string | null;
+  skills: string[];
+};
+
 export type CompetencyKind = 'habilidade' | 'comportamento';
 export type CompetencyStatus = 'sem_evidencia' | 'em_desenvolvimento' | 'evidenciada';
-export type EvidenceSource = 'diario' | 'portfolio' | 'feedback' | 'umum' | 'leitura' | 'swot';
+export type EvidenceSource = 'diario' | 'portfolio' | 'feedback' | 'umum' | 'leitura' | 'swot' | 'experiencia' | 'formacao';
 export type CompetencyEvidence = { id: string; sourceKind: EvidenceSource; sourceId: string; sourceTitle: string | null; rationale: string | null };
 export type Competency = {
   key: string;
@@ -157,7 +185,7 @@ export type Dashboard = {
   radar: RadarItem[];
   swotVersion: number | null;
   milestones: { open: number; done: number };
-  counts: { portfolio: number; feedbacks: number; oneOnOnes: number };
+  counts: { portfolio: number; feedbacks: number; oneOnOnes: number; experiences: number; education: number };
   /** Competências do cargo-meta: total, quantas têm alguma evidência confirmada e quantas estão evidenciadas. */
   competency: { hasProfile: boolean; total: number; withEvidence: number; evidenced: number };
 };
@@ -202,6 +230,13 @@ export interface Backend {
   saveOneOnOne(input: OneOnOne): Promise<AwardResult>;
   deleteOneOnOne(id: string): Promise<void>;
   setCvSummary(text: string): Promise<void>;
+  setCvContact(contact: CvContact): Promise<void>;
+  listExperiences(): Promise<Experience[]>;
+  saveExperience(input: Experience): Promise<AwardResult>;
+  deleteExperience(id: string): Promise<void>;
+  listEducation(): Promise<Education[]>;
+  saveEducation(input: Education): Promise<AwardResult>;
+  deleteEducation(id: string): Promise<void>;
   listLifeTree(): Promise<LifeTreeVersion[]>;
   saveLifeTree(scores: Record<string, number>, note?: string): Promise<void>;
   listCheckins(): Promise<Checkin[]>;
@@ -335,7 +370,7 @@ export const supabaseBackend: Backend = {
     const profileQuery = () =>
       db.from('profiles').select('*').eq('id', uid).maybeSingle();
 
-    const [profileFirst, goal, journal, achievements, items, interactions, events, swot, milestones, cPortfolio, cFeedbacks, cOneOnOnes, evidence] = await Promise.all([
+    const [profileFirst, goal, journal, achievements, items, interactions, events, swot, milestones, cPortfolio, cFeedbacks, cOneOnOnes, evidence, cExp, cEdu] = await Promise.all([
       profileQuery(),
       db.from('career_goals').select('id, title, target_role, horizon, motivation').eq('user_id', uid).eq('status', 'ativo').maybeSingle(),
       db.from('journal_entries').select('id', { count: 'exact', head: true }).eq('user_id', uid),
@@ -349,6 +384,8 @@ export const supabaseBackend: Backend = {
       db.from('feedbacks').select('id', { count: 'exact', head: true }).eq('user_id', uid),
       db.from('one_on_ones').select('id', { count: 'exact', head: true }).eq('user_id', uid).eq('status', 'realizada'),
       db.rpc('competency_map'),
+      db.from('career_experiences').select('id', { count: 'exact', head: true }).eq('user_id', uid),
+      db.from('education_records').select('id', { count: 'exact', head: true }).eq('user_id', uid),
     ]);
     const ach = check(achievements) as Row[];
 
@@ -376,6 +413,7 @@ export const supabaseBackend: Backend = {
         avatar: p.avatar ?? null,
         radarTopics: p.radar_topics ?? [],
         cvSummary: p.cv_summary ?? null,
+        cvContact: (p.cv_contact ?? {}) as CvContact,
       },
       goal: g ? { id: g.id, title: g.title, targetRole: g.target_role, horizon: g.horizon, motivation: g.motivation } : null,
       journalCount: journal.count ?? 0,
@@ -398,7 +436,7 @@ export const supabaseBackend: Backend = {
             open: (milestones.data as Row[]).filter((m) => m.status !== 'concluida').length,
             done: (milestones.data as Row[]).filter((m) => m.status === 'concluida').length,
           },
-      counts: { portfolio: cPortfolio.count ?? 0, feedbacks: cFeedbacks.count ?? 0, oneOnOnes: cOneOnOnes.count ?? 0 },
+      counts: { portfolio: cPortfolio.count ?? 0, feedbacks: cFeedbacks.count ?? 0, oneOnOnes: cOneOnOnes.count ?? 0, experiences: cExp.count ?? 0, education: cEdu.count ?? 0 },
       // Competências podem ainda não existir no servidor: nesse caso, conta como zero.
       competency: competencySummary(evidence.error ? null : (evidence.data as Row)),
     };
@@ -631,6 +669,89 @@ export const supabaseBackend: Backend = {
     check(await sb().rpc('delete_one_on_one', { p_id: id }));
   },
 
+  async setCvContact(contact) {
+    const db = sb();
+    const { data } = await db.auth.getUser();
+    const clean = Object.fromEntries(Object.entries(contact).map(([k, v]) => [k, (v ?? '').trim()]).filter(([, v]) => v));
+    check(await db.from('profiles').update({ cv_contact: clean }).eq('id', data.user?.id ?? ''));
+  },
+
+  async listExperiences() {
+    const rows = check(await sb().from('career_experiences').select('*').order('start_date', { ascending: false })) as Row[];
+    return rows.map((r) => ({
+      id: r.id,
+      company: r.company,
+      roleTitle: r.role_title,
+      employmentType: r.employment_type,
+      location: r.location,
+      startDate: r.start_date,
+      endDate: r.end_date,
+      description: r.description,
+      achievements: r.achievements ?? [],
+      skills: r.skills ?? [],
+    }));
+  },
+
+  async saveExperience(i) {
+    return toAward(
+      check(
+        await sb().rpc('save_experience', {
+          p_id: i.id,
+          p_company: i.company,
+          p_role_title: i.roleTitle,
+          p_employment_type: i.employmentType,
+          p_location: i.location,
+          p_start: i.startDate,
+          p_end: i.endDate,
+          p_description: i.description,
+          p_achievements: i.achievements,
+          p_skills: i.skills,
+        }),
+      ),
+    );
+  },
+
+  async deleteExperience(id) {
+    check(await sb().rpc('delete_experience', { p_id: id }));
+  },
+
+  async listEducation() {
+    const rows = check(await sb().from('education_records').select('*').order('end_date', { ascending: false, nullsFirst: true })) as Row[];
+    return rows.map((r) => ({
+      id: r.id,
+      institution: r.institution,
+      course: r.course,
+      level: r.level,
+      status: r.status,
+      startDate: r.start_date,
+      endDate: r.end_date,
+      description: r.description,
+      skills: r.skills ?? [],
+    }));
+  },
+
+  async saveEducation(i) {
+    return toAward(
+      check(
+        await sb().rpc('save_education', {
+          p_id: i.id,
+          p_institution: i.institution,
+          p_course: i.course,
+          p_level: i.level,
+          p_status: i.status,
+          p_start: i.startDate,
+          p_end: i.endDate,
+          p_description: i.description,
+          p_skills: i.skills,
+        }),
+      ),
+    );
+  },
+
+  async deleteEducation(id) {
+    check(await sb().rpc('delete_education', { p_id: id }));
+  },
+
   async setCvSummary(text) {
     const db = sb();
     const { data } = await db.auth.getUser();
@@ -748,7 +869,7 @@ export const supabaseBackend: Backend = {
 
 // ---------------------------------------------------------------- Demonstração (memória)
 
-const XP = { onboarding: 100, objetivo: 50, diario: 20, leitura: 5, swot: 60, meta: 100, competencia: 15 };
+const XP = { onboarding: 100, objetivo: 50, diario: 20, leitura: 5, swot: 60, meta: 100, competencia: 15, trajetoria: 25, formacao: 25 };
 
 const EXAMPLE_RADAR: RadarItem[] = [
   {
@@ -803,6 +924,7 @@ export function createDemoBackend(): Backend {
       avatar: null,
       radarTopics: [],
       cvSummary: null,
+      cvContact: {},
     } as Profile,
     goal: null as Goal | null,
     journal: [] as JournalEntry[],
@@ -817,6 +939,8 @@ export function createDemoBackend(): Backend {
     lifeTree: [] as LifeTreeVersion[],
     checkins: [] as Checkin[],
     competencyProfile: false,
+    experiences: [] as Experience[],
+    education: [] as Education[],
     evidence: [] as (CompetencySuggestion & { status: 'sugerida' | 'confirmada' | 'descartada' })[],
     scanned: new Set<string>(),
     xpSources: new Set<string>(),
@@ -829,6 +953,7 @@ export function createDemoBackend(): Backend {
     [XP.leitura]: ['leitura_relevante', 'Confirmar leitura relevante'],
     [XP.swot]: ['swot_concluido', 'Concluir diagnóstico SWOT'],
     [XP.meta]: ['meta_concluida', 'Concluir meta de carreira'],
+    [XP.trajetoria]: ['trajetoria_experiencia', 'Registrar uma experiência profissional na trajetória'],
     [XP.competencia]: ['competencia_evidenciada', 'Confirmar a primeira evidência de uma competência do cargo-meta'],
   };
   const award = (source: string, amount: number) => {
@@ -864,7 +989,7 @@ export function createDemoBackend(): Backend {
           open: state.milestones.filter((m) => m.status !== 'concluida').length,
           done: state.milestones.filter((m) => m.status === 'concluida').length,
         },
-        counts: { portfolio: state.portfolio.length, feedbacks: state.feedbacks.length, oneOnOnes: state.oneOnOnes.filter((o) => o.status === 'realizada').length },
+        counts: { portfolio: state.portfolio.length, feedbacks: state.feedbacks.length, oneOnOnes: state.oneOnOnes.filter((o) => o.status === 'realizada').length, experiences: state.experiences.length, education: state.education.length },
         competency: await api.competencyMap().then((m) => ({
           hasProfile: Boolean(m.profile),
           total: m.competencies.length,
@@ -998,6 +1123,42 @@ export function createDemoBackend(): Backend {
     },
     async deleteOneOnOne(id) {
       state.oneOnOnes = state.oneOnOnes.filter((x) => x.id !== id);
+    },
+    async setCvContact(contact) {
+      state.profile.cvContact = { ...contact };
+    },
+    async listExperiences() {
+      return [...state.experiences].sort((a, b) => b.startDate.localeCompare(a.startDate)).map((x) => ({ ...x }));
+    },
+    async saveExperience(i) {
+      if (i.id) {
+        state.experiences = state.experiences.map((x) => (x.id === i.id ? { ...i } : x));
+        return { xp: 0, unlocked: [] };
+      }
+      const id = nextId();
+      state.experiences.push({ ...i, id });
+      const xp = state.experiences.length <= 5 ? award(`experiencia-${id}`, XP.trajetoria) : 0;
+      return { xp, unlocked: state.education.length ? unlock('minha_historia') : [] };
+    },
+    async deleteExperience(id) {
+      state.experiences = state.experiences.filter((x) => x.id !== id);
+    },
+    async listEducation() {
+      return state.education.map((x) => ({ ...x }));
+    },
+    async saveEducation(i) {
+      let xp = 0;
+      if (i.id) state.education = state.education.map((x) => (x.id === i.id ? { ...i } : x));
+      else {
+        const id = nextId();
+        state.education.unshift({ ...i, id });
+        xp = state.education.length <= 3 ? award(`formacao-${id}`, XP.formacao) : 0;
+      }
+      const unlocked = [...(state.experiences.length ? unlock('minha_historia') : []), ...(i.status === 'concluido' ? unlock('aprendizado_movimento') : [])];
+      return { xp, unlocked };
+    },
+    async deleteEducation(id) {
+      state.education = state.education.filter((x) => x.id !== id);
     },
     async setCvSummary(text) {
       state.profile.cvSummary = text.trim() || null;

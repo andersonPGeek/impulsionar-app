@@ -65,13 +65,16 @@ export function XpHistorySheet({ visible, onClose, xp, events }: { visible: bool
             </Pressable>
             <Text style={styles.kicker}>MINHA EXPERIÊNCIA</Text>
             <Text style={styles.total}>{xp} XP</Text>
-            <Text style={styles.level}>
-              {journey.summit ? '🚩 Cume alcançado' : `${lv.emoji} Nível ${lv.name} · ${journey.remaining} ${journey.remaining === 1 ? 'missão' : 'missões'} para subir`}
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <MaterialCommunityIcons name={(journey.summit ? 'flag-variant' : lv.icon) as never} size={16} color={colors.gold} />
+              <Text style={styles.level}>
+                {journey.summit ? 'Cume alcançado' : `Nível ${lv.name} · ${journey.remaining} ${journey.remaining === 1 ? 'missão' : 'missões'} para subir`}
+              </Text>
+            </View>
           </LinearGradient>
           <ScrollView contentContainerStyle={{ padding: 20 }}>
             {events.length === 0 ? (
-              <Text style={styles.empty}>Você ainda não ganhou XP. Complete uma missão para começar! 🚀</Text>
+              <Text style={styles.empty}>Você ainda não ganhou XP. Complete uma missão para começar!</Text>
             ) : (
               <>
                 <Text style={styles.section}>De onde veio</Text>

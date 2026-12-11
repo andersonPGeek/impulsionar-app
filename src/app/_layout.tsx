@@ -55,6 +55,7 @@ function RootNavigator() {
         <Stack.Screen name="portfolio" />
         <Stack.Screen name="feedbacks" />
         <Stack.Screen name="competencias" />
+        <Stack.Screen name="trajetoria" />
         <Stack.Screen name="curriculo" />
         <Stack.Screen name="arvore" />
         <Stack.Screen name="radar/index" />

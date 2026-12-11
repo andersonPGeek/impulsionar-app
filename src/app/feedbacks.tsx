@@ -93,9 +93,11 @@ export default function Feedbacks() {
               {feedbacks.map((f) => (
                 <Animated.View key={f.id} entering={FadeIn.duration(220)} style={styles.card}>
                   <View style={styles.rowBetween}>
-                    <Text style={[styles.badge, f.kind === 'reconhecimento' ? styles.badgeGood : styles.badgeDev]}>
-                      {f.kind === 'reconhecimento' ? '👏 Reconhecimento' : '🌱 Desenvolvimento'}
-                    </Text>
+                    <Badge
+                      icon={f.kind === 'reconhecimento' ? 'hand-clap' : 'sprout'}
+                      label={f.kind === 'reconhecimento' ? 'Reconhecimento' : 'Desenvolvimento'}
+                      tone={f.kind === 'reconhecimento' ? 'good' : 'dev'}
+                    />
                     <PressableScale onPress={() => act(() => backend.deleteFeedback(f.id))} accessibilityLabel="Remover feedback" style={{ padding: 2 }}>
                       <MaterialCommunityIcons name="trash-can-outline" size={18} color={colors.muted} />
                     </PressableScale>
@@ -128,7 +130,7 @@ export default function Feedbacks() {
               {meetings.map((m) => (
                 <Animated.View key={m.id} entering={FadeIn.duration(220)} style={styles.card}>
                   <View style={styles.rowBetween}>
-                    <Text style={[styles.badge, m.status === 'realizada' ? styles.badgeGood : styles.badgePlan]}>{m.status === 'realizada' ? '✓ Realizada' : '🗓 Planejada'}</Text>
+                    <Badge icon={m.status === 'realizada' ? 'check' : 'calendar-blank'} label={m.status === 'realizada' ? 'Realizada' : 'Planejada'} tone={m.status === 'realizada' ? 'good' : 'plan'} />
                     <Text style={styles.meta}>{fmt(m.date)}</Text>
                   </View>
                   <Text style={styles.title}>1:1 {m.withName ? `com ${m.withName}` : ''}</Text>
@@ -195,8 +197,8 @@ function AddFeedback({ onClose, onSave }: { onClose: () => void; onSave: (i: Fee
   return (
     <Sheet title="Registrar feedback" onClose={onClose}>
       <View style={styles.tabs}>
-        <Chip label="👏 Reconhecimento" selected={kind === 'reconhecimento'} onPress={() => setKind('reconhecimento')} />
-        <Chip label="🌱 Desenvolvimento" selected={kind === 'desenvolvimento'} onPress={() => setKind('desenvolvimento')} />
+        <Chip icon="hand-clap" label="Reconhecimento" selected={kind === 'reconhecimento'} onPress={() => setKind('reconhecimento')} />
+        <Chip icon="sprout" label="Desenvolvimento" selected={kind === 'desenvolvimento'} onPress={() => setKind('desenvolvimento')} />
       </View>
       <Field label="O que foi dito" placeholder="Escreva com as palavras que você lembra" value={content} onChangeText={setContent} multiline maxLength={2000} />
       <Field label="Quem deu (opcional)" placeholder="Nome ou iniciais" value={from} onChangeText={setFrom} maxLength={80} />
@@ -355,7 +357,24 @@ function Small({ icon, label, onPress }: { icon: string; label: string; onPress:
   );
 }
 
+const BADGE = {
+  good: { bg: '#DCFCE7', color: colors.growthDark },
+  dev: { bg: '#FEF3C7', color: colors.goldDark },
+  plan: { bg: '#E0ECF8', color: colors.deepOcean },
+};
+function Badge({ icon, label, tone }: { icon: string; label: string; tone: keyof typeof BADGE }) {
+  const t = BADGE[tone];
+  return (
+    <View style={[styles.badgeRow, { backgroundColor: t.bg }]}>
+      <MaterialCommunityIcons name={icon as never} size={13} color={t.color} />
+      <Text style={[styles.badgeText, { color: t.color }]}>{label}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 99 },
+  badgeText: { fontFamily: fonts.bodySemi, fontSize: 11 },
   body: { padding: 20, gap: 12 },
   tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   error: { color: colors.danger, fontFamily: fonts.bodyMedium, textAlign: 'center' },

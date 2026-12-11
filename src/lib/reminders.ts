@@ -31,13 +31,13 @@ export async function applyReminders(prefs: ReminderPrefs): Promise<boolean> {
   }
   if (prefs.daily) {
     await Notifications.scheduleNotificationAsync({
-      content: { title: 'Sua missão de hoje está esperando 🚀', body: 'Registre uma conquista ou leia o Radar e ganhe XP.' },
+      content: { title: 'Sua missão de hoje está esperando', body: 'Registre uma conquista ou leia o Radar e ganhe XP.' },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour: prefs.hour, minute: 0, channelId: 'lembretes' },
     });
   }
   if (prefs.weekly) {
     await Notifications.scheduleNotificationAsync({
-      content: { title: 'Seu resumo semanal chegou 📊', body: 'Veja quanto você evoluiu nesta semana.' },
+      content: { title: 'Seu resumo semanal chegou', body: 'Veja quanto você evoluiu nesta semana.' },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.WEEKLY, weekday: 2, hour: 9, minute: 0, channelId: 'lembretes' },
     });
   }

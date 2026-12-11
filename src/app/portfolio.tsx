@@ -67,12 +67,12 @@ export default function Portfolio() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.soft }}>
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}>
-        <ScreenHeader title="Portfólio" subtitle="Sua linha do tempo: experiências, projetos, resultados e formações." />
+        <ScreenHeader title="Portfólio" subtitle="Seus projetos, resultados e reconhecimentos, com números e evidências." />
         <View style={styles.body}>
           <GameButton title="Adicionar ao portfólio" icon={<MaterialCommunityIcons name="plus" size={20} color={colors.white} />} onPress={() => setAdding(true)} />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             <Chip label="Todos" selected={!filter} onPress={() => setFilter(null)} />
-            {PORTFOLIO_KINDS.map((k) => (
+            {PORTFOLIO_KINDS.filter((k) => (items ?? []).some((i) => i.kind === k.id) || (k.id !== 'experiencia' && k.id !== 'formacao')).map((k) => (
               <Chip key={k.id} label={k.label} icon={k.icon} selected={filter === k.id} onPress={() => setFilter(k.id)} />
             ))}
           </ScrollView>
@@ -204,10 +204,11 @@ function AddItem({ onClose, onSave }: { onClose: () => void; onSave: (i: Portfol
   return (
     <Sheet title="Adicionar ao portfólio" onClose={onClose}>
       <View style={styles.skills}>
-        {PORTFOLIO_KINDS.map((k) => (
+        {PORTFOLIO_KINDS.filter((k) => k.id !== 'experiencia' && k.id !== 'formacao').map((k) => (
           <Chip key={k.id} label={k.label} icon={k.icon} selected={kind === k.id} onPress={() => setKind(k.id)} />
         ))}
       </View>
+      <Text style={styles.hint}>Cargos e formação acadêmica ficam na Trajetória.</Text>
       <Field label="Título" placeholder="Ex.: Otimização do relatório de vendas" value={title} onChangeText={setTitle} maxLength={120} />
       <Field label="Empresa ou instituição (opcional)" placeholder="Ex.: Acme" value={org} onChangeText={setOrg} maxLength={120} />
       <View style={{ flexDirection: 'row', gap: 10 }}>
