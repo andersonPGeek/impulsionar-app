@@ -68,7 +68,8 @@ export function buildJourney(d: Dashboard | null): Journey {
         { id: 'resultado', label: 'Resultado que importa', icon: 'star-circle', done: has('resultado_que_importa'), href: '/diario/novo' },
         { id: 'diario5', label: `Diário em dia (${Math.min(journal, 5)}/5)`, icon: 'notebook-multiple', done: journal >= 5, href: '/diario/novo' },
         { id: 'revisao', label: 'Revisar a SWOT', icon: 'compass-rose', done: swot >= 2, href: '/swot' as Href },
-        { id: 'feedback', label: 'Feedback que transforma', icon: 'message-star', done: has('feedback_que_transforma'), soon: true },
+        { id: 'portfolio', label: 'Primeiro item no portfólio', icon: 'briefcase-check', done: (d?.counts.portfolio ?? 0) > 0, href: '/portfolio' as Href },
+        { id: 'feedback', label: 'Feedback que transforma', icon: 'message-star', done: has('feedback_que_transforma'), href: '/feedbacks' as Href },
       ],
     },
     {
@@ -91,7 +92,7 @@ export function buildJourney(d: Dashboard | null): Journey {
       steps: [
         { id: 'oportunidade', label: 'Olhar para o futuro', icon: 'telescope', done: has('olhar_futuro'), soon: true },
         { id: 'entrevista', label: 'Pronto para a conversa', icon: 'microphone', done: has('pronto_conversa'), soon: true },
-        { id: 'umum', label: 'Conversa de evolução', icon: 'account-voice', done: has('conversa_evolucao'), soon: true },
+        { id: 'umum', label: 'Conversa de evolução (1:1)', icon: 'account-voice', done: has('conversa_evolucao'), href: '/feedbacks' as Href },
       ],
     },
     {
@@ -101,6 +102,7 @@ export function buildJourney(d: Dashboard | null): Journey {
       about: 'A reta final: evidências sólidas e metas do objetivo concluídas.',
       steps: [
         { id: 'legado', label: `Construindo legado (${Math.min(journal, 10)}/10)`, icon: 'pillar', done: journal >= 10, href: '/diario/novo' },
+        { id: 'curriculo', label: 'Currículo vivo com resumo', icon: 'file-account', done: Boolean(p?.cvSummary), href: '/curriculo' as Href },
         { id: 'metas3', label: `Metas concluídas (${Math.min(metasDone, 3)}/3)`, icon: 'flag-variant', done: metasDone >= 3, href: '/metas' as Href },
         { id: 'trilha', label: 'Trilha concluída', icon: 'road-variant', done: false, soon: true },
         { id: 'mentor', label: 'Revisão com o Mentor', icon: 'robot-happy-outline', done: false, soon: true },

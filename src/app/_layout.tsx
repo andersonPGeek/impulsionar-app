@@ -52,6 +52,10 @@ function RootNavigator() {
         <Stack.Screen name="swot" />
         <Stack.Screen name="niveis" options={{ animation: 'slide_from_bottom' }} />
         <Stack.Screen name="metas" />
+        <Stack.Screen name="portfolio" />
+        <Stack.Screen name="feedbacks" />
+        <Stack.Screen name="curriculo" />
+        <Stack.Screen name="arvore" />
         <Stack.Screen name="radar/index" />
         <Stack.Screen name="radar/[id]" />
       </Stack.Protected>

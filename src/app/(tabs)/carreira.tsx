@@ -2,7 +2,8 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router, type Href } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -13,6 +14,7 @@ import { parseAvatar } from '@/game/avatars';
 import { ACHIEVEMENTS } from '@/game/catalog';
 import { buildJourney } from '@/game/journey';
 import { useGame } from '@/lib/game';
+import { certificateHtml, exportPdf } from '@/lib/pdf';
 import { colors, fonts, nightGradient, radius, shadow } from '@/theme';
 
 type Card = { id: string; title: string; text: string; icon: string; color: string; bg: string; href?: Href; badge?: string; done?: boolean };
@@ -20,7 +22,7 @@ type Card = { id: string; title: string; text: string; icon: string; color: stri
 /** Aba Carreira (spec 3): perfil, objetivo, plano de evolução, autoconhecimento, diário e conquistas. */
 export default function Carreira() {
   const insets = useSafeAreaInsets();
-  const { dashboard: d, reload } = useGame();
+  const { dashboard: d, reload, backend } = useGame();
   const p = d?.profile;
   const journey = buildJourney(d);
   const lv = journey.levels[journey.current];
@@ -38,6 +40,24 @@ export default function Carreira() {
     { label: 'Diário', ok: (d?.journalCount ?? 0) > 0, href: '/diario/novo' as Href },
     { label: 'Interesses', ok: (p?.radarTopics.length ?? 0) > 0, href: '/radar?interesses=1' as Href },
   ];
+  const [issuing, setIssuing] = useState(false);
+  const [certError, setCertError] = useState<string | null>(null);
+  const issue = async () => {
+    setIssuing(true);
+    setCertError(null);
+    try {
+      const snap = await backend.issueCertificate();
+      await exportPdf(certificateHtml(snap, journey.summit ? 'Cume: pronto(a) para o objetivo' : `${journey.current + 1} · ${lv.name}`), {
+        landscape: true,
+        title: 'Certificado ImpulsionAR',
+      });
+    } catch (e) {
+      setCertError(`Não foi possível gerar o certificado: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setIssuing(false);
+    }
+  };
+
   const pct = Math.round((checks.filter((c) => c.ok).length / checks.length) * 100);
   const nextCheck = checks.find((c) => !c.ok);
 
@@ -72,15 +92,13 @@ export default function Carreira() {
       href: '/swot',
       done: d?.swotVersion != null,
     },
-    { id: 'diario', title: 'Diário', text: `${d?.journalCount ?? 0} registros`, icon: 'notebook-edit', color: '#2563EB', bg: '#DBEAFE', href: '/diario' as Href },
+    { id: 'diario', title: 'Diário', text: `${d?.journalCount ?? 0} registros`, icon: 'notebook-edit', color: '#7C3AED', bg: '#EDE9FE', href: '/diario' as Href },
     { id: 'carteira', title: 'Conquistas', text: `${medals} de ${ACHIEVEMENTS.length} medalhas`, icon: 'medal', color: colors.goldDark, bg: '#FEF3C7', href: '/carteira' },
+    { id: 'portfolio', title: 'Portfólio', text: d?.counts.portfolio ? `${d.counts.portfolio} itens na linha do tempo` : 'Projetos, resultados e experiências', icon: 'briefcase-check', color: '#2563EB', bg: '#DBEAFE', href: '/portfolio' as Href },
+    { id: 'feedbacks', title: 'Feedbacks e 1:1', text: d?.counts.feedbacks || d?.counts.oneOnOnes ? `${d.counts.feedbacks} feedbacks · ${d.counts.oneOnOnes} conversas` : 'Reconhecimentos e conversas', icon: 'message-star', color: '#0D9488', bg: '#CCFBF1', href: '/feedbacks' as Href },
+    { id: 'curriculo', title: 'Currículo vivo', text: 'Sempre atualizado, em PDF', icon: 'file-account', color: colors.deepOcean, bg: '#E0ECF8', href: '/curriculo' as Href },
+    { id: 'arvore', title: 'Árvore da Vida', text: 'Bem-estar privado, só seu', icon: 'tree', color: '#16A34A', bg: '#DCFCE7', href: '/arvore' as Href },
     { id: 'niveis', title: 'Trilha dos níveis', text: journey.summit ? 'Você chegou ao cume' : `Nível ${journey.current + 1} de 6 · faltam ${journey.remaining} missões`, icon: 'image-filter-hdr', color: colors.purple, bg: '#F3E8FF', href: '/niveis' as Href },
-  ];
-  const soon = [
-    { icon: 'briefcase-check', title: 'Portfólio', text: 'Linha do tempo das realizações' },
-    { icon: 'message-star', title: 'Feedbacks e 1:1', text: 'Reconhecimentos e conversas' },
-    { icon: 'file-account', title: 'Currículo vivo', text: 'Sempre atualizado' },
-    { icon: 'tree', title: 'Árvore da Vida', text: 'Bem-estar privado' },
   ];
 
   return (
@@ -131,6 +149,19 @@ export default function Carreira() {
           {nextCheck && <Text style={styles.next}>Próximo passo: {nextCheck.label.toLowerCase()}</Text>}
         </Animated.View>
 
+        <PressableScale haptic onPress={issue} disabled={issuing} accessibilityLabel="Gerar certificado oficial em PDF" style={styles.certBtn}>
+          <LinearGradient colors={['#0B2B4C', '#0D3B68']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+          <View style={styles.certIcon}>
+            {issuing ? <ActivityIndicator color={colors.deepOcean} /> : <MaterialCommunityIcons name="certificate" size={26} color={colors.deepOcean} />}
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.certTitle}>Certificado oficial</Text>
+            <Text style={styles.certText}>PDF com todas as suas medalhas e números da trajetória</Text>
+          </View>
+          <MaterialCommunityIcons name="download" size={22} color={colors.gold} />
+        </PressableScale>
+        {certError && <Text style={styles.certError}>{certError}</Text>}
+
         <View style={styles.grid}>
           {cards.map((c, i) => (
             <Animated.View key={c.id} entering={FadeIn.delay(40 * i).duration(250)} style={{ width: '48%', flexGrow: 1 }}>
@@ -151,17 +182,6 @@ export default function Carreira() {
           ))}
         </View>
 
-        <Text style={styles.section}>Em construção</Text>
-        {soon.map((s) => (
-          <View key={s.title} style={styles.soon}>
-            <MaterialCommunityIcons name={s.icon as never} size={22} color={colors.muted} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.soonTitle}>{s.title}</Text>
-              <Text style={styles.text}>{s.text}</Text>
-            </View>
-            <MaterialCommunityIcons name="lock-outline" size={18} color={colors.muted} />
-          </View>
-        ))}
       </View>
     </ScrollView>
   );
@@ -204,7 +224,10 @@ const styles = StyleSheet.create({
   badge: { fontFamily: fonts.bodySemi, fontSize: 11, color: colors.growthDark, backgroundColor: '#DCFCE7', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 99 },
   title: { fontFamily: fonts.headingBold, fontSize: 15, color: colors.deepOcean },
   text: { fontFamily: fonts.body, fontSize: 12, color: colors.muted, lineHeight: 17 },
+  certBtn: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: radius.lg, padding: 16, overflow: 'hidden', borderWidth: 1.5, borderColor: colors.gold },
+  certIcon: { width: 46, height: 46, borderRadius: 23, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
+  certTitle: { fontFamily: fonts.heading, fontSize: 16, color: colors.white },
+  certText: { fontFamily: fonts.body, fontSize: 12, color: 'rgba(255,255,255,0.8)', marginTop: 2 },
+  certError: { fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.danger, textAlign: 'center' },
   section: { fontFamily: fonts.heading, fontSize: 16, color: colors.deepOcean, marginTop: 4 },
-  soon: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.white, borderRadius: radius.md, padding: 12, opacity: 0.7 },
-  soonTitle: { fontFamily: fonts.headingBold, fontSize: 14, color: colors.deepOcean },
 });

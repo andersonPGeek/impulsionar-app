@@ -15,6 +15,7 @@ export type Profile = {
   onboarded: boolean;
   avatar: string | null;
   radarTopics: string[];
+  cvSummary: string | null;
 };
 export type MilestoneStatus = 'ativa' | 'pausada' | 'concluida';
 export type Milestone = {
@@ -27,6 +28,61 @@ export type Milestone = {
   evidence: string | null;
   completedAt: string | null;
   createdAt: string;
+};
+export type PortfolioKind = 'experiencia' | 'projeto' | 'resultado' | 'formacao' | 'reconhecimento';
+export type PortfolioItem = {
+  id: string;
+  kind: PortfolioKind;
+  title: string;
+  organization: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  description: string | null;
+  result: string | null;
+  skills: string[];
+  evidenceUrl: string | null;
+  createdAt: string;
+};
+export type PortfolioInput = Omit<PortfolioItem, 'id' | 'createdAt'>;
+export type FeedbackKind = 'reconhecimento' | 'desenvolvimento';
+export type Feedback = {
+  id: string;
+  kind: FeedbackKind;
+  fromName: string | null;
+  relation: string | null;
+  content: string;
+  action: string | null;
+  receivedOn: string;
+};
+export type FeedbackInput = Omit<Feedback, 'id'>;
+export type Agreement = { text: string; done: boolean };
+export type OneOnOne = {
+  id: string | null;
+  withName: string | null;
+  date: string;
+  agenda: string | null;
+  summary: string | null;
+  agreements: Agreement[];
+  status: 'planejada' | 'realizada';
+};
+export type LifeTreeVersion = { id: string; scores: Record<string, number>; note: string | null; createdAt: string };
+export type Checkin = { id: string; mood: number; reason: string | null; createdAt: string };
+export type CertificateMedal = { code: string; name: string; category: string; icon: string; unlocked_at: string };
+export type CertificateSnapshot = {
+  name: string;
+  xp: number;
+  area: string | null;
+  job_title: string | null;
+  desafios: number;
+  aprendizados: number;
+  eventos: number;
+  feedbacks: number;
+  conquistas: number;
+  metas: number;
+  leituras: number;
+  medalhas: CertificateMedal[];
+  verification_code: string;
+  issued_at: string;
 };
 export type MilestoneInput = { title: string; criterion: string; skill?: string; dueDate?: string | null };
 export type XpEvent = { id: string; ruleCode: string; description: string; xp: number; createdAt: string };
@@ -77,6 +133,7 @@ export type Dashboard = {
   radar: RadarItem[];
   swotVersion: number | null;
   milestones: { open: number; done: number };
+  counts: { portfolio: number; feedbacks: number; oneOnOnes: number };
 };
 
 export type OnboardingInput = { displayName: string; area: string; jobTitle: string; situation: Situation; prefs: { resumo_semanal: boolean; radar: boolean } };
@@ -109,6 +166,23 @@ export interface Backend {
   addMilestone(input: MilestoneInput): Promise<void>;
   setMilestoneStatus(id: string, status: 'ativa' | 'pausada' | 'remover'): Promise<void>;
   completeMilestone(id: string, evidence: string): Promise<AwardResult>;
+  listPortfolio(): Promise<PortfolioItem[]>;
+  addPortfolio(input: PortfolioInput): Promise<AwardResult>;
+  deletePortfolio(id: string): Promise<void>;
+  listFeedbacks(): Promise<Feedback[]>;
+  addFeedback(input: FeedbackInput): Promise<AwardResult>;
+  deleteFeedback(id: string): Promise<void>;
+  listOneOnOnes(): Promise<OneOnOne[]>;
+  saveOneOnOne(input: OneOnOne): Promise<AwardResult>;
+  deleteOneOnOne(id: string): Promise<void>;
+  setCvSummary(text: string): Promise<void>;
+  listLifeTree(): Promise<LifeTreeVersion[]>;
+  saveLifeTree(scores: Record<string, number>, note?: string): Promise<void>;
+  listCheckins(): Promise<Checkin[]>;
+  addCheckin(mood: number, reason?: string): Promise<void>;
+  /** Apaga registros de bem-estar: um item (id) ou tudo (sem id). */
+  deleteWellbeing(kind: 'arvore' | 'checkin', id?: string): Promise<void>;
+  issueCertificate(): Promise<CertificateSnapshot>;
   saveSwot(input: SwotInput): Promise<AwardResult & { version: number }>;
   touchActivity(): Promise<void>;
   setAvatar(avatar: string): Promise<void>;
@@ -189,7 +263,7 @@ export const supabaseBackend: Backend = {
     const profileQuery = () =>
       db.from('profiles').select('*').eq('id', uid).maybeSingle();
 
-    const [profileFirst, goal, journal, achievements, items, interactions, events, swot, milestones] = await Promise.all([
+    const [profileFirst, goal, journal, achievements, items, interactions, events, swot, milestones, cPortfolio, cFeedbacks, cOneOnOnes] = await Promise.all([
       profileQuery(),
       db.from('career_goals').select('id, title, target_role, horizon, motivation').eq('user_id', uid).eq('status', 'ativo').maybeSingle(),
       db.from('journal_entries').select('id', { count: 'exact', head: true }).eq('user_id', uid),
@@ -199,6 +273,9 @@ export const supabaseBackend: Backend = {
       db.from('xp_events').select('id, rule_code, xp, created_at, xp_rules(description)').eq('user_id', uid).order('created_at', { ascending: false }).limit(300),
       db.from('personal_swot').select('version').eq('user_id', uid).order('version', { ascending: false }).limit(1),
       db.from('career_milestones').select('status').eq('user_id', uid),
+      db.from('portfolio_items').select('id', { count: 'exact', head: true }).eq('user_id', uid),
+      db.from('feedbacks').select('id', { count: 'exact', head: true }).eq('user_id', uid),
+      db.from('one_on_ones').select('id', { count: 'exact', head: true }).eq('user_id', uid).eq('status', 'realizada'),
     ]);
     const ach = check(achievements) as Row[];
 
@@ -225,6 +302,7 @@ export const supabaseBackend: Backend = {
         onboarded: Boolean(p.onboarding_completed_at),
         avatar: p.avatar ?? null,
         radarTopics: p.radar_topics ?? [],
+        cvSummary: p.cv_summary ?? null,
       },
       goal: g ? { id: g.id, title: g.title, targetRole: g.target_role, horizon: g.horizon, motivation: g.motivation } : null,
       journalCount: journal.count ?? 0,
@@ -247,6 +325,7 @@ export const supabaseBackend: Backend = {
             open: (milestones.data as Row[]).filter((m) => m.status !== 'concluida').length,
             done: (milestones.data as Row[]).filter((m) => m.status === 'concluida').length,
           },
+      counts: { portfolio: cPortfolio.count ?? 0, feedbacks: cFeedbacks.count ?? 0, oneOnOnes: cOneOnOnes.count ?? 0 },
     };
   },
 
@@ -388,6 +467,131 @@ export const supabaseBackend: Backend = {
     return toAward(check(await sb().rpc('complete_milestone', { p_id: id, p_evidence: evidence })));
   },
 
+  async listPortfolio() {
+    const rows = check(await sb().from('portfolio_items').select('*').order('start_date', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false })) as Row[];
+    return rows.map((r) => ({
+      id: r.id,
+      kind: r.kind,
+      title: r.title,
+      organization: r.organization,
+      startDate: r.start_date,
+      endDate: r.end_date,
+      description: r.description,
+      result: r.result,
+      skills: r.skills ?? [],
+      evidenceUrl: r.evidence_url,
+      createdAt: r.created_at,
+    }));
+  },
+
+  async addPortfolio(i) {
+    return toAward(
+      check(
+        await sb().rpc('add_portfolio_item', {
+          p_kind: i.kind,
+          p_title: i.title,
+          p_organization: i.organization,
+          p_start: i.startDate,
+          p_end: i.endDate,
+          p_description: i.description,
+          p_result: i.result,
+          p_skills: i.skills,
+          p_evidence_url: i.evidenceUrl,
+        }),
+      ),
+    );
+  },
+
+  async deletePortfolio(id) {
+    check(await sb().rpc('delete_portfolio_item', { p_id: id }));
+  },
+
+  async listFeedbacks() {
+    const rows = check(await sb().from('feedbacks').select('*').order('received_on', { ascending: false })) as Row[];
+    return rows.map((r) => ({ id: r.id, kind: r.kind, fromName: r.from_name, relation: r.relation, content: r.content, action: r.action, receivedOn: r.received_on }));
+  },
+
+  async addFeedback(i) {
+    return toAward(
+      check(
+        await sb().rpc('add_feedback', { p_kind: i.kind, p_content: i.content, p_from: i.fromName, p_relation: i.relation, p_action: i.action, p_date: i.receivedOn }),
+      ),
+    );
+  },
+
+  async deleteFeedback(id) {
+    check(await sb().rpc('delete_feedback', { p_id: id }));
+  },
+
+  async listOneOnOnes() {
+    const rows = check(await sb().from('one_on_ones').select('*').order('meeting_date', { ascending: false })) as Row[];
+    return rows.map((r) => ({
+      id: r.id,
+      withName: r.with_name,
+      date: r.meeting_date,
+      agenda: r.agenda,
+      summary: r.summary,
+      agreements: r.agreements ?? [],
+      status: r.status,
+    }));
+  },
+
+  async saveOneOnOne(i) {
+    return toAward(
+      check(
+        await sb().rpc('save_one_on_one', {
+          p_id: i.id,
+          p_with: i.withName,
+          p_date: i.date,
+          p_agenda: i.agenda,
+          p_summary: i.summary,
+          p_agreements: i.agreements,
+          p_status: i.status,
+        }),
+      ),
+    );
+  },
+
+  async deleteOneOnOne(id) {
+    check(await sb().rpc('delete_one_on_one', { p_id: id }));
+  },
+
+  async setCvSummary(text) {
+    const db = sb();
+    const { data } = await db.auth.getUser();
+    check(await db.from('profiles').update({ cv_summary: text.trim() || null }).eq('id', data.user?.id ?? ''));
+  },
+
+  async listLifeTree() {
+    const rows = check(await sb().from('life_tree_versions').select('id, scores, note, created_at').order('created_at', { ascending: false }).limit(20)) as Row[];
+    return rows.map((r) => ({ id: r.id, scores: r.scores ?? {}, note: r.note, createdAt: r.created_at }));
+  },
+
+  async saveLifeTree(scores, note) {
+    check(await sb().from('life_tree_versions').insert({ scores, note: note?.trim() || null }));
+  },
+
+  async listCheckins() {
+    const rows = check(await sb().from('wellbeing_checkins').select('id, mood, reason, created_at').order('created_at', { ascending: false }).limit(30)) as Row[];
+    return rows.map((r) => ({ id: r.id, mood: r.mood, reason: r.reason, createdAt: r.created_at }));
+  },
+
+  async addCheckin(mood, reason) {
+    check(await sb().from('wellbeing_checkins').insert({ mood, reason: reason?.trim() || null }));
+  },
+
+  async deleteWellbeing(kind, id) {
+    const db = sb();
+    const { data } = await db.auth.getUser();
+    const table = kind === 'arvore' ? 'life_tree_versions' : 'wellbeing_checkins';
+    const q = db.from(table).delete().eq('user_id', data.user?.id ?? '');
+    check(await (id ? q.eq('id', id) : q));
+  },
+
+  async issueCertificate() {
+    return check(await sb().rpc('issue_platform_certificate')) as CertificateSnapshot;
+  },
+
   async saveSwot(i) {
     const data = check(
       await sb().rpc('save_swot', {
@@ -471,6 +675,7 @@ export function createDemoBackend(): Backend {
       onboarded: false,
       avatar: null,
       radarTopics: [],
+      cvSummary: null,
     } as Profile,
     goal: null as Goal | null,
     journal: [] as JournalEntry[],
@@ -479,6 +684,11 @@ export function createDemoBackend(): Backend {
     radar: EXAMPLE_RADAR.map((r) => ({ ...r, dismissed: false })),
     swots: [] as Swot[],
     milestones: [] as Milestone[],
+    portfolio: [] as PortfolioItem[],
+    feedbacks: [] as Feedback[],
+    oneOnOnes: [] as OneOnOne[],
+    lifeTree: [] as LifeTreeVersion[],
+    checkins: [] as Checkin[],
     xpSources: new Set<string>(),
   };
 
@@ -523,6 +733,7 @@ export function createDemoBackend(): Backend {
           open: state.milestones.filter((m) => m.status !== 'concluida').length,
           done: state.milestones.filter((m) => m.status === 'concluida').length,
         },
+        counts: { portfolio: state.portfolio.length, feedbacks: state.feedbacks.length, oneOnOnes: state.oneOnOnes.filter((o) => o.status === 'realizada').length },
       };
     },
     async completeOnboarding(i) {
@@ -609,6 +820,88 @@ export function createDemoBackend(): Backend {
       if (!m || m.status === 'concluida') return { xp: 0, unlocked: [] };
       Object.assign(m, { status: 'concluida', evidence: evidence.trim(), completedAt: new Date().toISOString() });
       return { xp: award(`meta-${id}`, XP.meta), unlocked: unlock('missao_cumprida') };
+    },
+    async listPortfolio() {
+      return state.portfolio.map((x) => ({ ...x }));
+    },
+    async addPortfolio(i) {
+      if (i.title.trim().length < 3) throw new Error('O título precisa ter pelo menos 3 caracteres.');
+      const item = { ...i, id: nextId(), createdAt: new Date().toISOString() };
+      state.portfolio.unshift(item);
+      return { xp: award(`portfolio-${item.id}`, XP.diario), unlocked: i.kind === 'resultado' ? unlock('resultado_que_importa') : [] };
+    },
+    async deletePortfolio(id) {
+      state.portfolio = state.portfolio.filter((x) => x.id !== id);
+    },
+    async listFeedbacks() {
+      return state.feedbacks.map((x) => ({ ...x }));
+    },
+    async addFeedback(i) {
+      if (i.content.trim().length < 5) throw new Error('Escreva o feedback com pelo menos 5 caracteres.');
+      const f = { ...i, id: nextId() };
+      state.feedbacks.unshift(f);
+      return { xp: award(`feedback-${f.id}`, XP.diario), unlocked: unlock('feedback_que_transforma') };
+    },
+    async deleteFeedback(id) {
+      state.feedbacks = state.feedbacks.filter((x) => x.id !== id);
+    },
+    async listOneOnOnes() {
+      return state.oneOnOnes.map((x) => ({ ...x, agreements: x.agreements.map((a) => ({ ...a })) }));
+    },
+    async saveOneOnOne(i) {
+      const clean = { ...i, agreements: i.agreements.filter((a) => a.text.trim()) };
+      let id = i.id;
+      if (!id) {
+        id = nextId();
+        state.oneOnOnes.unshift({ ...clean, id });
+      } else state.oneOnOnes = state.oneOnOnes.map((x) => (x.id === id ? { ...clean, id } : x));
+      if (clean.status === 'realizada' && clean.agreements.length)
+        return { xp: award(`umum-${id}`, XP.diario), unlocked: unlock('conversa_evolucao') };
+      return { xp: 0, unlocked: [] };
+    },
+    async deleteOneOnOne(id) {
+      state.oneOnOnes = state.oneOnOnes.filter((x) => x.id !== id);
+    },
+    async setCvSummary(text) {
+      state.profile.cvSummary = text.trim() || null;
+    },
+    async listLifeTree() {
+      return state.lifeTree.map((x) => ({ ...x }));
+    },
+    async saveLifeTree(scores, note) {
+      state.lifeTree.unshift({ id: nextId(), scores, note: note?.trim() || null, createdAt: new Date().toISOString() });
+    },
+    async listCheckins() {
+      return state.checkins.map((x) => ({ ...x }));
+    },
+    async addCheckin(mood, reason) {
+      state.checkins.unshift({ id: nextId(), mood, reason: reason?.trim() || null, createdAt: new Date().toISOString() });
+    },
+    async deleteWellbeing(kind, id) {
+      if (kind === 'arvore') state.lifeTree = id ? state.lifeTree.filter((x) => x.id !== id) : [];
+      else state.checkins = id ? state.checkins.filter((x) => x.id !== id) : [];
+    },
+    async issueCertificate() {
+      const j = (k: JournalKind) => state.journal.filter((e) => e.kind === k).length;
+      return {
+        name: state.profile.displayName,
+        xp: state.profile.xp,
+        area: state.profile.area,
+        job_title: state.profile.jobTitle,
+        desafios: j('desafio'),
+        aprendizados: j('aprendizado') + state.portfolio.filter((p) => p.kind === 'formacao').length,
+        eventos: j('evento'),
+        feedbacks: j('feedback') + state.feedbacks.length,
+        conquistas: j('conquista') + state.portfolio.filter((p) => p.kind === 'resultado' || p.kind === 'reconhecimento').length,
+        metas: state.milestones.filter((m) => m.status === 'concluida').length,
+        leituras: state.radar.filter((r) => r.read).length,
+        medalhas: state.unlocked.flatMap((u) => {
+          const a = achievementByCode(u.code);
+          return a ? [{ code: a.code, name: a.name, category: a.category, icon: a.icon, unlocked_at: u.unlockedAt }] : [];
+        }),
+        verification_code: 'DEMONSTRACAO',
+        issued_at: new Date().toISOString(),
+      };
     },
     async saveSwot(i) {
       const version = (state.swots[0]?.version ?? 0) + 1;

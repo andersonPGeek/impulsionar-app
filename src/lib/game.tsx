@@ -12,6 +12,9 @@ import {
   type RadarActionType,
   type SwotInput,
   type MilestoneInput,
+  type PortfolioInput,
+  type FeedbackInput,
+  type OneOnOne,
   type Unlocked,
   traduz,
 } from './backend';
@@ -33,6 +36,9 @@ type GameState = {
   completeMilestone: (id: string, evidence: string) => Promise<AwardResult>;
   addMilestone: (i: MilestoneInput) => Promise<void>;
   setRadarTopics: (topics: string[]) => Promise<void>;
+  addPortfolio: (i: PortfolioInput) => Promise<AwardResult>;
+  addFeedback: (i: FeedbackInput) => Promise<AwardResult>;
+  saveOneOnOne: (i: OneOnOne) => Promise<AwardResult>;
   setAvatar: (avatar: string) => Promise<void>;
   /** Fila de celebrações: uma por vez, sem animações concorrentes (spec 5.5). */
   celebration: Unlocked | null;
@@ -127,6 +133,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
           return { xp: 0, unlocked: [] };
         });
       },
+      addPortfolio: (i) => run(() => backend.addPortfolio(i)),
+      addFeedback: (i) => run(() => backend.addFeedback(i)),
+      saveOneOnOne: (i) => run(() => backend.saveOneOnOne(i)),
       setRadarTopics: async (topics) => {
         await run(async () => {
           await backend.setRadarTopics(topics);
