@@ -11,7 +11,7 @@ import { Field } from '@/components/Field';
 import { GameButton } from '@/components/GameButton';
 import { PressableScale } from '@/components/PressableScale';
 import { ScreenHeader } from '@/components/ScreenHeader';
-import { parseMonth, Sheet } from '@/components/Sheet';
+import { maskMonth, parseMonth, Sheet } from '@/components/Sheet';
 import type { PortfolioInput, PortfolioItem, PortfolioKind } from '@/lib/backend';
 import { useGame } from '@/lib/game';
 import { colors, fonts, radius, shadow } from '@/theme';
@@ -212,10 +212,10 @@ function AddItem({ onClose, onSave }: { onClose: () => void; onSave: (i: Portfol
       <Field label="Empresa ou instituição (opcional)" placeholder="Ex.: Acme" value={org} onChangeText={setOrg} maxLength={120} />
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <View style={{ flex: 1 }}>
-          <Field label="Início" placeholder="MM/AAAA" value={start} onChangeText={setStart} keyboardType="numbers-and-punctuation" maxLength={7} />
+          <Field label="Início" placeholder="MM/AAAA" value={start} onChangeText={(v) => setStart(maskMonth(v))} keyboardType="number-pad" maxLength={7} />
         </View>
         <View style={{ flex: 1 }}>
-          <Field label="Fim" placeholder="MM/AAAA ou vazio" value={end} onChangeText={setEnd} keyboardType="numbers-and-punctuation" maxLength={7} />
+          <Field label="Fim" placeholder="MM/AAAA ou vazio" value={end} onChangeText={(v) => setEnd(maskMonth(v))} keyboardType="number-pad" maxLength={7} />
         </View>
       </View>
       <Field label="O que você fez" placeholder="Contexto e sua contribuição" value={description} onChangeText={setDescription} multiline maxLength={2000} />

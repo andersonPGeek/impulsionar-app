@@ -1,3 +1,4 @@
+import { File, Paths } from 'expo-file-system';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
@@ -172,14 +173,20 @@ export function cvHtml(cv: CvData) {
 }
 
 /** Gera o PDF e abre o menu do sistema para salvar ou compartilhar. No navegador, abre a impressão. */
-export async function exportPdf(html: string, opts: { landscape?: boolean; title: string }) {
+export async function exportPdf(html: string, opts: { landscape?: boolean; title: string; fileName?: string }) {
   if (Platform.OS === 'web') {
     await Print.printAsync({ html, orientation: opts.landscape ? Print.Orientation.landscape : Print.Orientation.portrait });
     return;
   }
   const size = opts.landscape ? { width: 842, height: 595 } : { width: 595, height: 842 };
   const { uri } = await Print.printToFileAsync({ html, ...size });
+  // O arquivo do expo-print fica numa pasta que o compartilhamento (Expo Go/Android) não pode ler:
+  // copiamos para o cache do app, com um nome legível, antes de compartilhar.
+  const name = `${(opts.fileName ?? opts.title).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '') || 'documento'}.pdf`;
+  const dest = new File(Paths.cache, name);
+  if (dest.exists) dest.delete();
+  await new File(uri).copy(dest);
   if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: opts.title });
+    await Sharing.shareAsync(dest.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: opts.title });
   }
 }

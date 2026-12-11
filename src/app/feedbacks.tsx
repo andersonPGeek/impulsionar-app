@@ -10,7 +10,7 @@ import { Field } from '@/components/Field';
 import { GameButton } from '@/components/GameButton';
 import { PressableScale } from '@/components/PressableScale';
 import { ScreenHeader } from '@/components/ScreenHeader';
-import { Sheet } from '@/components/Sheet';
+import { maskDay, Sheet } from '@/components/Sheet';
 import type { Agreement, Feedback, FeedbackInput, FeedbackKind, OneOnOne } from '@/lib/backend';
 import { useGame } from '@/lib/game';
 import { colors, fonts, radius, shadow } from '@/theme';
@@ -279,7 +279,7 @@ function EditMeeting({ meeting, onClose, onSave }: { meeting: OneOnOne; onClose:
           <Field label="Com quem" placeholder="Ex.: Ana (gestora)" value={withName} onChangeText={setWithName} maxLength={80} />
         </View>
         <View style={{ flex: 1 }}>
-          <Field label="Data" placeholder="DD/MM/AAAA" value={day} onChangeText={setDay} keyboardType="numbers-and-punctuation" maxLength={10} />
+          <Field label="Data" placeholder="DD/MM/AAAA" value={day} onChangeText={(v) => setDay(maskDay(v))} keyboardType="number-pad" maxLength={10} />
         </View>
       </View>
       {!realized && (

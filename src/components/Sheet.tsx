@@ -37,6 +37,20 @@ export function parseMonth(v: string): string | null {
   return `${m[2]}-${String(mm).padStart(2, '0')}-01`;
 }
 
+/** Máscara de digitação: só números, vira "MM/AAAA". */
+export function maskMonth(v: string): string {
+  const d = v.replace(/\D/g, '').slice(0, 6);
+  return d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d;
+}
+
+/** Máscara de digitação: só números, vira "DD/MM/AAAA". */
+export function maskDay(v: string): string {
+  const d = v.replace(/\D/g, '').slice(0, 8);
+  if (d.length > 4) return `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}`;
+  if (d.length > 2) return `${d.slice(0, 2)}/${d.slice(2)}`;
+  return d;
+}
+
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(8,42,75,0.55)', justifyContent: 'flex-end' },
   sheet: { backgroundColor: colors.soft, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, gap: 12, maxHeight: '92%' },
