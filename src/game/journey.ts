@@ -56,6 +56,7 @@ export function buildJourney(d: Dashboard | null): Journey {
         { id: 'trajetoria', label: 'Minha história (cargos e formação)', icon: 'timeline-text', done: has('minha_historia'), href: '/trajetoria' as Href },
         { id: 'swot', label: 'Eu me conheço', icon: 'head-lightbulb', done: swot >= 1, href: '/swot' as Href },
         { id: 'leitura1', label: 'Primeira leitura', icon: 'radar', done: reads >= 1, href: '/radar' as Href },
+        { id: 'mentor1', label: 'Conversar com o Mentor IA', icon: 'robot-happy', done: (d?.counts.mentorMessages ?? 0) >= 3, href: '/mentor' as Href },
         { id: 'competencias', label: 'Competências do cargo-meta', icon: 'bullseye-arrow', done: comp.hasProfile, href: '/competencias' as Href },
         { id: 'meta1', label: 'Primeira meta', icon: 'map-marker-path', done: metasTotal > 0, href: '/metas' as Href },
         { id: 'mente', label: `Mente curiosa (${Math.min(reads, 5)}/5)`, icon: 'book-open-variant', done: reads >= 5, href: '/radar' as Href },
@@ -94,7 +95,7 @@ export function buildJourney(d: Dashboard | null): Journey {
       chapter: 'Mercado',
       about: 'Você testa seu valor no mercado e prepara as conversas certas.',
       steps: [
-        { id: 'oportunidade', label: 'Olhar para o futuro', icon: 'telescope', done: has('olhar_futuro'), soon: true },
+        { id: 'oportunidade', label: 'Olhar para o futuro (salvar uma vaga)', icon: 'telescope', done: has('olhar_futuro') || (d?.counts.savedJobs ?? 0) > 0, href: '/oportunidades' as Href },
         { id: 'entrevista', label: 'Pronto para a conversa', icon: 'microphone', done: has('pronto_conversa'), soon: true },
         { id: 'umum', label: 'Conversa de evolução (1:1)', icon: 'account-voice', done: has('conversa_evolucao'), href: '/feedbacks' as Href },
       ],

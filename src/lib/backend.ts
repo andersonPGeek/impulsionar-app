@@ -17,6 +17,7 @@ export type Profile = {
   radarTopics: string[];
   cvSummary: string | null;
   cvContact: CvContact;
+  jobPrefs: JobPrefs;
 };
 export type MilestoneStatus = 'ativa' | 'pausada' | 'concluida';
 export type Milestone = {
@@ -150,6 +151,37 @@ export type Education = {
   skills: string[];
 };
 
+export type MentorGoal = { titulo: string; criterio: string };
+export type MentorMessage = { id: string; role: 'user' | 'assistant'; content: string; metas: MentorGoal[]; perguntas: string[]; createdAt: string };
+export type MentorConversation = { id: string; title: string; updatedAt: string };
+
+export type JobPrefs = { cidade?: string; remoto?: boolean };
+export type JobMatch = {
+  id: string;
+  provider: string;
+  title: string;
+  company: string | null;
+  location: string | null;
+  snippet: string | null;
+  salary: string | null;
+  link: string | null;
+  postedAt: string | null;
+  score: number;
+  reason: string | null;
+  skillsHave: string[];
+  skillsMissing: string[];
+  saved: boolean;
+  /** Vaga fictícia do modo de exemplo (antes de ligar as plataformas de vagas). */
+  example?: boolean;
+};
+export type JobsState = {
+  /** false enquanto nenhuma plataforma de vagas estiver ligada no servidor. */
+  providerReady: boolean;
+  refreshedAt: string | null;
+  found: number;
+  matches: JobMatch[];
+};
+
 export type CompetencyKind = 'habilidade' | 'comportamento';
 export type CompetencyStatus = 'sem_evidencia' | 'em_desenvolvimento' | 'evidenciada';
 export type EvidenceSource = 'diario' | 'portfolio' | 'feedback' | 'umum' | 'leitura' | 'swot' | 'experiencia' | 'formacao';
@@ -185,7 +217,7 @@ export type Dashboard = {
   radar: RadarItem[];
   swotVersion: number | null;
   milestones: { open: number; done: number };
-  counts: { portfolio: number; feedbacks: number; oneOnOnes: number; experiences: number; education: number };
+  counts: { portfolio: number; feedbacks: number; oneOnOnes: number; experiences: number; education: number; mentorMessages: number; savedJobs: number };
   /** Competências do cargo-meta: total, quantas têm alguma evidência confirmada e quantas estão evidenciadas. */
   competency: { hasProfile: boolean; total: number; withEvidence: number; evidenced: number };
 };
@@ -257,6 +289,17 @@ export interface Backend {
   setAvatar(avatar: string): Promise<void>;
   pendingCelebrations(): Promise<Unlocked[]>;
   markCelebrated(id: string): Promise<void>;
+  listMentorConversations(): Promise<MentorConversation[]>;
+  listMentorMessages(conversationId: string): Promise<MentorMessage[]>;
+  /** Envia a pergunta ao Mentor IA (no servidor) e devolve a pergunta e a resposta gravadas. */
+  sendMentor(conversationId: string | null, text: string): Promise<{ conversationId: string; messages: MentorMessage[] }>;
+  deleteMentorConversation(id: string): Promise<void>;
+  setJobPrefs(prefs: JobPrefs): Promise<void>;
+  /** Pede ao servidor para buscar vagas novas (respeita cache e cota das plataformas). */
+  refreshJobs(force?: boolean): Promise<{ providerReady: boolean }>;
+  listJobs(): Promise<JobsState>;
+  dismissJob(id: string): Promise<void>;
+  saveJob(id: string, saved: boolean): Promise<void>;
 }
 
 // ---------------------------------------------------------------- Supabase
@@ -329,10 +372,22 @@ const IA_ERRORS: Record<string, string> = {
   ia_incompleta: 'A resposta da IA veio incompleta. Tente de novo.',
   ia_falhou: 'A IA falhou agora. Tente de novo em instantes.',
   sem_objetivo: 'Defina seu objetivo e o cargo-meta antes.',
+  limite_diario: 'Você chegou ao limite de conversas com o Mentor por hoje. Volte amanhã!',
+  mensagem_longa: 'Sua mensagem ficou longa demais. Resuma em até 2.000 caracteres.',
+  mensagem_vazia: 'Escreva sua pergunta antes de enviar.',
+  conversa_nao_encontrada: 'Essa conversa não existe mais. Comece uma nova.',
+};
+
+const MENTOR_IA_ERRORS: Record<string, string> = {
+  ia_recusou: 'O Mentor não conseguiu responder a essa mensagem. Tente escrever de outro jeito.',
 };
 
 async function callCompetencias(action: 'perfil' | 'analisar') {
-  const { data, error } = await sb().functions.invoke('competencias', { body: { action } });
+  return callFunction('competencias', { action });
+}
+
+async function callFunction(name: string, body: Record<string, unknown>, extraErrors: Record<string, string> = {}) {
+  const { data, error } = await sb().functions.invoke(name, { body });
   if (error) {
     let code = '';
     try {
@@ -341,7 +396,7 @@ async function callCompetencias(action: 'perfil' | 'analisar') {
       /* resposta sem corpo */
     }
     if (/Failed to send|Function not found|404/i.test(error.message) && !code) throw new Error('O servidor ainda está sendo configurado. Tente de novo em instantes.');
-    throw new Error(IA_ERRORS[code] ?? traduz(error.message));
+    throw new Error(extraErrors[code] ?? IA_ERRORS[code] ?? traduz(error.message));
   }
   return data as Row;
 }
@@ -353,6 +408,36 @@ function competencySummary(m: Row | null): Dashboard['competency'] {
     total: list.length,
     withEvidence: list.filter((c) => c.status !== 'sem_evidencia').length,
     evidenced: list.filter((c) => c.status === 'evidenciada').length,
+  };
+}
+
+function toMentorMessage(m: Row): MentorMessage {
+  return {
+    id: m.id,
+    role: m.role,
+    content: m.content,
+    metas: (m.extras?.metas ?? []) as MentorGoal[],
+    perguntas: (m.extras?.perguntas ?? []) as string[],
+    createdAt: m.created_at,
+  };
+}
+
+function toJob(j: Row): JobMatch {
+  return {
+    id: j.id,
+    provider: j.provider,
+    title: j.title,
+    company: j.company,
+    location: j.location,
+    snippet: j.snippet,
+    salary: j.salary,
+    link: j.link,
+    postedAt: j.posted_at,
+    score: j.score,
+    reason: j.reason,
+    skillsHave: j.skills_have ?? [],
+    skillsMissing: j.skills_missing ?? [],
+    saved: j.saved,
   };
 }
 
@@ -370,7 +455,7 @@ export const supabaseBackend: Backend = {
     const profileQuery = () =>
       db.from('profiles').select('*').eq('id', uid).maybeSingle();
 
-    const [profileFirst, goal, journal, achievements, items, interactions, events, swot, milestones, cPortfolio, cFeedbacks, cOneOnOnes, evidence, cExp, cEdu] = await Promise.all([
+    const [profileFirst, goal, journal, achievements, items, interactions, events, swot, milestones, cPortfolio, cFeedbacks, cOneOnOnes, evidence, cExp, cEdu, cMentor, cJobs] = await Promise.all([
       profileQuery(),
       db.from('career_goals').select('id, title, target_role, horizon, motivation').eq('user_id', uid).eq('status', 'ativo').maybeSingle(),
       db.from('journal_entries').select('id', { count: 'exact', head: true }).eq('user_id', uid),
@@ -386,6 +471,8 @@ export const supabaseBackend: Backend = {
       db.rpc('competency_map'),
       db.from('career_experiences').select('id', { count: 'exact', head: true }).eq('user_id', uid),
       db.from('education_records').select('id', { count: 'exact', head: true }).eq('user_id', uid),
+      db.from('mentor_messages').select('id', { count: 'exact', head: true }).eq('user_id', uid).eq('role', 'user'),
+      db.from('job_matches').select('id', { count: 'exact', head: true }).eq('user_id', uid).eq('saved', true),
     ]);
     const ach = check(achievements) as Row[];
 
@@ -414,6 +501,7 @@ export const supabaseBackend: Backend = {
         radarTopics: p.radar_topics ?? [],
         cvSummary: p.cv_summary ?? null,
         cvContact: (p.cv_contact ?? {}) as CvContact,
+        jobPrefs: (p.job_prefs ?? {}) as JobPrefs,
       },
       goal: g ? { id: g.id, title: g.title, targetRole: g.target_role, horizon: g.horizon, motivation: g.motivation } : null,
       journalCount: journal.count ?? 0,
@@ -436,7 +524,7 @@ export const supabaseBackend: Backend = {
             open: (milestones.data as Row[]).filter((m) => m.status !== 'concluida').length,
             done: (milestones.data as Row[]).filter((m) => m.status === 'concluida').length,
           },
-      counts: { portfolio: cPortfolio.count ?? 0, feedbacks: cFeedbacks.count ?? 0, oneOnOnes: cOneOnOnes.count ?? 0, experiences: cExp.count ?? 0, education: cEdu.count ?? 0 },
+      counts: { portfolio: cPortfolio.count ?? 0, feedbacks: cFeedbacks.count ?? 0, oneOnOnes: cOneOnOnes.count ?? 0, experiences: cExp.count ?? 0, education: cEdu.count ?? 0, mentorMessages: cMentor.count ?? 0, savedJobs: cJobs.count ?? 0 },
       // Competências podem ainda não existir no servidor: nesse caso, conta como zero.
       competency: competencySummary(evidence.error ? null : (evidence.data as Row)),
     };
@@ -830,6 +918,57 @@ export const supabaseBackend: Backend = {
     check(await sb().rpc('remove_competency_evidence', { p_id: id }));
   },
 
+  async listMentorConversations() {
+    const rows = check(await sb().from('mentor_conversations').select('id, title, updated_at').order('updated_at', { ascending: false }).limit(50)) as Row[];
+    return rows.map((c) => ({ id: c.id, title: c.title, updatedAt: c.updated_at }));
+  },
+
+  async listMentorMessages(conversationId) {
+    const rows = check(await sb().from('mentor_messages').select('id, role, content, extras, created_at').eq('conversation_id', conversationId).order('created_at')) as Row[];
+    return rows.map(toMentorMessage);
+  },
+
+  async sendMentor(conversationId, text) {
+    const d = await callFunction('mentor', { action: 'enviar', conversation_id: conversationId, message: text }, MENTOR_IA_ERRORS);
+    return { conversationId: d.conversation_id, messages: ((d.messages ?? []) as Row[]).map(toMentorMessage) };
+  },
+
+  async deleteMentorConversation(id) {
+    check(await sb().rpc('delete_mentor_conversation', { p_id: id }));
+  },
+
+  async setJobPrefs(prefs) {
+    const { data: auth } = await sb().auth.getUser();
+    if (!auth.user) throw new Error('Sua sessão expirou. Saia e entre de novo.');
+    check(await sb().from('profiles').update({ job_prefs: prefs }).eq('id', auth.user.id));
+  },
+
+  async refreshJobs(force) {
+    const d = await callFunction('vagas', { action: 'buscar', force: Boolean(force) });
+    return { providerReady: d?.provider_ready !== false };
+  },
+
+  async listJobs() {
+    const [rows, last] = await Promise.all([
+      sb().from('job_matches').select('*').order('saved', { ascending: false }).order('score', { ascending: false }).limit(60),
+      sb().from('job_refreshes').select('refreshed_at, found').maybeSingle(),
+    ]);
+    return {
+      providerReady: true,
+      refreshedAt: last.data?.refreshed_at ?? null,
+      found: last.data?.found ?? 0,
+      matches: (check(rows) as Row[]).map(toJob),
+    };
+  },
+
+  async dismissJob(id) {
+    check(await sb().rpc('dismiss_job', { p_id: id }));
+  },
+
+  async saveJob(id, saved) {
+    check(await sb().rpc('save_job', { p_id: id, p_saved: saved }));
+  },
+
   async saveSwot(i) {
     const data = check(
       await sb().rpc('save_swot', {
@@ -911,6 +1050,71 @@ const DEMO_COMPETENCIES: (Omit<Competency, 'confirmed' | 'sourceKinds' | 'status
   { key: 'aprendizado_continuo', name: 'Aprendizado contínuo', kind: 'comportamento', importance: 2, description: 'Buscar e aplicar conhecimento novo com frequência.', indicators: ['Aplicou algo que acabou de aprender', 'Mantém uma rotina de estudo'], words: ['aprendi', 'estud', 'curso', 'leitura', 'feedback'] },
 ];
 
+// ---------------------------------------------------------------- Mentor e vagas no modo demonstração
+
+function demoMentorReply(msg: string, goal: Goal | null, hasProfile: boolean): { content: string; metas: MentorGoal[]; perguntas: string[] } {
+  const role = goal?.targetRole || goal?.title;
+  const n = msg.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const head = 'Modo demonstração: com o servidor ligado, o Mentor IA responde com base no seu objetivo, nas suas competências e nos seus registros.\n\n';
+  if (!role)
+    return {
+      content: `${head}Para eu te ajudar de verdade, comece definindo **seu objetivo de carreira** e o cargo que você quer alcançar. Com isso, consigo mostrar o que o cargo pede e qual o próximo passo.`,
+      metas: [],
+      perguntas: ['Como escolho um cargo-meta?', 'O que faço primeiro no app?'],
+    };
+  if (/entrevista|curriculo|vaga/.test(n))
+    return {
+      content: `${head}Para chegar bem em processos de **${role}**:\n- Separe 3 histórias suas no formato situação, ação e resultado.\n- Mostre números sempre que puder.\n- Registre essas histórias no **Diário**: elas viram evidência das suas competências e alimentam o currículo vivo.`,
+      metas: [{ titulo: 'Escrever 3 histórias de resultado', criterio: 'Três registros no Diário com contexto, ação e resultado medido' }],
+      perguntas: ['Como conto uma conquista com números?', 'Quais perguntas costumam cair?'],
+    };
+  return {
+    content: `${head}Rumo a **${role}**, o caminho mais rápido é fechar o gap das competências que o cargo pede.\n- ${hasProfile ? 'Abra **Minhas competências** e escolha uma competência ainda sem evidência.' : 'Gere as competências do cargo em **Minhas competências**.'}\n- Defina uma meta pequena para praticá-la nas próximas 2 semanas.\n- Registre o que fez no Diário para virar evidência.`,
+    metas: [{ titulo: 'Praticar uma competência do gap', criterio: 'Uma entrega concreta registrada no Diário em até 2 semanas' }],
+    perguntas: ['Qual competência devo priorizar?', 'Como ganho experiência sem mudar de cargo?'],
+  };
+}
+
+const DEMO_JOB_POOL: { title: string; company: string; words: string[] }[] = [
+  { title: 'Analista de Dados Pleno', company: 'Empresa Exemplo A', words: ['dados', 'data', 'bi', 'analytics'] },
+  { title: 'Cientista de Dados', company: 'Empresa Exemplo B', words: ['dados', 'data', 'cientista'] },
+  { title: 'Gerente de Projetos', company: 'Empresa Exemplo C', words: ['projeto', 'projetos', 'pmo', 'gerente'] },
+  { title: 'Coordenador(a) de Projetos', company: 'Empresa Exemplo D', words: ['projeto', 'projetos', 'coordenador'] },
+  { title: 'Product Manager', company: 'Empresa Exemplo E', words: ['produto', 'product', 'pm'] },
+  { title: 'Analista de RH Sênior', company: 'Empresa Exemplo F', words: ['rh', 'recursos', 'humanos', 'pessoas', 'talentos'] },
+  { title: 'Desenvolvedor(a) Front-end', company: 'Empresa Exemplo G', words: ['desenvolvedor', 'front', 'frontend', 'react', 'software', 'programador'] },
+  { title: 'Engenheiro(a) de Software', company: 'Empresa Exemplo H', words: ['desenvolvedor', 'software', 'engenheiro', 'backend', 'programador'] },
+  { title: 'Analista de Marketing Digital', company: 'Empresa Exemplo I', words: ['marketing', 'digital', 'growth'] },
+  { title: 'Coordenador(a) Comercial', company: 'Empresa Exemplo J', words: ['comercial', 'vendas', 'negocios'] },
+  { title: 'Analista Financeiro', company: 'Empresa Exemplo K', words: ['financeiro', 'financas', 'controladoria', 'contabil'] },
+  { title: 'Designer UX', company: 'Empresa Exemplo L', words: ['ux', 'ui', 'design', 'designer'] },
+];
+
+/** Vagas fictícias para mostrar o filtro: só aparecem as que têm relação com o cargo-meta. */
+export function demoJobs(goal: Goal, prefs: JobPrefs): JobMatch[] {
+  const n = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const role = n(`${goal.targetRole ?? ''} ${goal.title}`);
+  const tokens = new Set(role.split(/[^a-z0-9]+/).filter((w) => w.length > 1));
+  const city = prefs.cidade?.trim() || 'Brasil';
+  return DEMO_JOB_POOL.filter((j) => j.words.some((w) => tokens.has(w))).map((j, i) => ({
+    id: `exemplo-${n(j.title).replace(/[^a-z0-9]+/g, '-')}`,
+    provider: 'exemplo',
+    title: j.title,
+    company: j.company,
+    location: prefs.remoto && i % 2 ? 'Remoto' : city,
+    snippet: 'Vaga de exemplo para você ver como a tela funciona. As vagas reais chegam quando as plataformas de vagas forem conectadas.',
+    salary: null,
+    link: null,
+    postedAt: new Date().toISOString(),
+    score: 90 - i * 6,
+    reason: `Exemplo: o título combina com o seu cargo-meta (${goal.targetRole || goal.title}).`,
+    skillsHave: [],
+    skillsMissing: [],
+    saved: false,
+    example: true,
+  }));
+}
+
 export function createDemoBackend(): Backend {
   const state = {
     profile: {
@@ -925,6 +1129,7 @@ export function createDemoBackend(): Backend {
       radarTopics: [],
       cvSummary: null,
       cvContact: {},
+      jobPrefs: {},
     } as Profile,
     goal: null as Goal | null,
     journal: [] as JournalEntry[],
@@ -943,6 +1148,9 @@ export function createDemoBackend(): Backend {
     education: [] as Education[],
     evidence: [] as (CompetencySuggestion & { status: 'sugerida' | 'confirmada' | 'descartada' })[],
     scanned: new Set<string>(),
+    mentor: [] as (MentorConversation & { messages: MentorMessage[] })[],
+    jobs: null as JobMatch[] | null,
+    dismissedJobs: new Set<string>(),
     xpSources: new Set<string>(),
   };
 
@@ -989,7 +1197,7 @@ export function createDemoBackend(): Backend {
           open: state.milestones.filter((m) => m.status !== 'concluida').length,
           done: state.milestones.filter((m) => m.status === 'concluida').length,
         },
-        counts: { portfolio: state.portfolio.length, feedbacks: state.feedbacks.length, oneOnOnes: state.oneOnOnes.filter((o) => o.status === 'realizada').length, experiences: state.experiences.length, education: state.education.length },
+        counts: { portfolio: state.portfolio.length, feedbacks: state.feedbacks.length, oneOnOnes: state.oneOnOnes.filter((o) => o.status === 'realizada').length, experiences: state.experiences.length, education: state.education.length, mentorMessages: state.mentor.reduce((n, c) => n + c.messages.filter((m) => m.role === 'user').length, 0), savedJobs: (state.jobs ?? []).filter((j) => j.saved).length },
         competency: await api.competencyMap().then((m) => ({
           hasProfile: Boolean(m.profile),
           total: m.competencies.length,
@@ -1275,6 +1483,61 @@ export function createDemoBackend(): Backend {
     async markCelebrated(id) {
       const u = state.unlocked.find((x) => x.id === id);
       if (u) u.celebrated = true;
+    },
+    async listMentorConversations() {
+      return state.mentor.map(({ messages: _m, ...c }) => c).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    },
+    async listMentorMessages(conversationId) {
+      return [...(state.mentor.find((c) => c.id === conversationId)?.messages ?? [])];
+    },
+    async sendMentor(conversationId, text) {
+      const msg = text.trim();
+      if (!msg) throw new Error('Escreva sua pergunta antes de enviar.');
+      await new Promise((r) => setTimeout(r, 900));
+      let conv = conversationId ? state.mentor.find((c) => c.id === conversationId) : undefined;
+      const now = new Date();
+      if (!conv) {
+        conv = { id: nextId(), title: msg.slice(0, 60), updatedAt: now.toISOString(), messages: [] };
+        state.mentor.push(conv);
+      }
+      const reply = demoMentorReply(msg, state.goal, state.competencyProfile);
+      const pair: MentorMessage[] = [
+        { id: nextId(), role: 'user', content: msg, metas: [], perguntas: [], createdAt: now.toISOString() },
+        { id: nextId(), role: 'assistant', content: reply.content, metas: reply.metas, perguntas: reply.perguntas, createdAt: new Date(now.getTime() + 1).toISOString() },
+      ];
+      conv.messages.push(...pair);
+      conv.updatedAt = pair[1].createdAt;
+      return { conversationId: conv.id, messages: pair };
+    },
+    async deleteMentorConversation(id) {
+      state.mentor = state.mentor.filter((c) => c.id !== id);
+    },
+    async setJobPrefs(prefs) {
+      state.profile.jobPrefs = { ...prefs };
+      state.jobs = null;
+    },
+    async refreshJobs() {
+      if (!state.goal) throw new Error('Defina seu objetivo e o cargo-meta antes.');
+      const saved = (state.jobs ?? []).filter((j) => j.saved);
+      const fresh = demoJobs(state.goal, state.profile.jobPrefs).filter((j) => !state.dismissedJobs.has(j.id) && !saved.some((s) => s.id === j.id));
+      state.jobs = [...saved, ...fresh];
+      return { providerReady: false };
+    },
+    async listJobs() {
+      return {
+        providerReady: false,
+        refreshedAt: state.jobs ? new Date().toISOString() : null,
+        found: state.jobs?.length ?? 0,
+        matches: [...(state.jobs ?? [])].sort((a, b) => Number(b.saved) - Number(a.saved) || b.score - a.score),
+      };
+    },
+    async dismissJob(id) {
+      state.dismissedJobs.add(id);
+      state.jobs = (state.jobs ?? []).filter((j) => j.id !== id);
+    },
+    async saveJob(id, saved) {
+      const j = (state.jobs ?? []).find((x) => x.id === id);
+      if (j) j.saved = saved;
     },
   };
   return api;
