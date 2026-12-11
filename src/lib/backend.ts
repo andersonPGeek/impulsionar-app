@@ -182,6 +182,21 @@ export type JobsState = {
   matches: JobMatch[];
 };
 
+export type Course = {
+  provider: 'mslearn' | 'evg' | 'youtube' | 'exemplo' | string;
+  id: string;
+  title: string;
+  summary: string | null;
+  durationMin: number | null;
+  level: string | null;
+  free: boolean;
+  certificate: boolean;
+  url: string | null;
+  imageUrl: string | null;
+  score: number;
+  reason: string | null;
+};
+
 export type CompetencyKind = 'habilidade' | 'comportamento';
 export type CompetencyStatus = 'sem_evidencia' | 'em_desenvolvimento' | 'evidenciada';
 export type EvidenceSource = 'diario' | 'portfolio' | 'feedback' | 'umum' | 'leitura' | 'swot' | 'experiencia' | 'formacao';
@@ -289,6 +304,8 @@ export interface Backend {
   setAvatar(avatar: string): Promise<void>;
   pendingCelebrations(): Promise<Unlocked[]>;
   markCelebrated(id: string): Promise<void>;
+  /** Cursos com nota >= 70 para uma competência do gap (lista vazia quando nenhum serve). */
+  recommendCourses(competencyKey: string): Promise<Course[]>;
   listMentorConversations(): Promise<MentorConversation[]>;
   listMentorMessages(conversationId: string): Promise<MentorMessage[]>;
   /** Envia a pergunta ao Mentor IA (no servidor) e devolve a pergunta e a resposta gravadas. */
@@ -376,6 +393,7 @@ const IA_ERRORS: Record<string, string> = {
   mensagem_longa: 'Sua mensagem ficou longa demais. Resuma em até 2.000 caracteres.',
   mensagem_vazia: 'Escreva sua pergunta antes de enviar.',
   conversa_nao_encontrada: 'Essa conversa não existe mais. Comece uma nova.',
+  competencia_nao_encontrada: 'Essa competência mudou. Atualize a tela.',
 };
 
 const MENTOR_IA_ERRORS: Record<string, string> = {
@@ -916,6 +934,24 @@ export const supabaseBackend: Backend = {
 
   async removeEvidence(id) {
     check(await sb().rpc('remove_competency_evidence', { p_id: id }));
+  },
+
+  async recommendCourses(competencyKey) {
+    const d = await callFunction('cursos', { action: 'recomendar', competency_key: competencyKey });
+    return ((d?.courses ?? []) as Row[]).map((c) => ({
+      provider: c.provider,
+      id: c.external_id,
+      title: c.title,
+      summary: c.summary,
+      durationMin: c.duration_min,
+      level: c.level,
+      free: c.free,
+      certificate: c.certificate,
+      url: c.url,
+      imageUrl: c.image_url,
+      score: c.score,
+      reason: c.reason,
+    }));
   },
 
   async listMentorConversations() {
@@ -1483,6 +1519,15 @@ export function createDemoBackend(): Backend {
     async markCelebrated(id) {
       const u = state.unlocked.find((x) => x.id === id);
       if (u) u.celebrated = true;
+    },
+    async recommendCourses(competencyKey) {
+      await new Promise((r) => setTimeout(r, 600));
+      const c = DEMO_COMPETENCIES.find((x) => x.key === competencyKey);
+      if (!c) return [];
+      return [
+        { provider: 'exemplo', id: `${c.key}-1`, title: `${c.name} na prática`, summary: 'Curso de exemplo do modo demonstração.', durationMin: 240, level: null, free: true, certificate: true, url: null, imageUrl: null, score: 88, reason: `Exemplo: desenvolve ${c.name.toLowerCase()} com exercícios.` },
+        { provider: 'exemplo', id: `${c.key}-2`, title: `Fundamentos de ${c.name.toLowerCase()}`, summary: 'Curso de exemplo do modo demonstração.', durationMin: 90, level: null, free: true, certificate: false, url: null, imageUrl: null, score: 76, reason: 'Exemplo: base teórica para começar.' },
+      ];
     },
     async listMentorConversations() {
       return state.mentor.map(({ messages: _m, ...c }) => c).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));

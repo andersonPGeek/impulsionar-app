@@ -1,8 +1,9 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import * as WebBrowser from 'expo-web-browser';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FloatingParticles } from '@/components/FloatingParticles';
 import { GameButton } from '@/components/GameButton';
 import { PressableScale } from '@/components/PressableScale';
-import type { Competency, CompetencyMap, Education } from '@/lib/backend';
+import type { Competency, CompetencyMap, Course, Education } from '@/lib/backend';
 import { useGame } from '@/lib/game';
 import { LEVELS } from '@/lib/labels';
 import { colors, fonts, nightGradient, radius, shadow } from '@/theme';
@@ -178,10 +179,7 @@ export default function Formacao() {
                             ))}
                           </View>
                         )}
-                        <View style={styles.courses}>
-                          <MaterialCommunityIcons name="play-box-multiple" size={18} color={colors.deepOceanLight} />
-                          <Text style={[styles.cardText, { flex: 1, color: colors.deepOcean }]}>Cursos recomendados para esta competência chegam em breve, das plataformas parceiras.</Text>
-                        </View>
+                        <CourseList competency={c} onStarted={load} />
                         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
                           <PressableScale
                             haptic={!hasGoal}
@@ -245,6 +243,106 @@ export default function Formacao() {
   );
 }
 
+const PROVIDER: Record<string, string> = { mslearn: 'Microsoft Learn', evg: 'Escola Virtual.Gov', youtube: 'YouTube', exemplo: 'Exemplo' };
+const fmtDuration = (m: number | null) => (!m ? null : m < 90 ? `${m} min` : `${Math.round(m / 60)} h`);
+
+/** Cursos com nota >= 70 para a competência, carregados ao abrir o card. */
+function CourseList({ competency: c, onStarted }: { competency: Competency; onStarted: () => void }) {
+  const { backend, saveEducation } = useGame();
+  const [courses, setCourses] = useState<Course[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [started, setStarted] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    let alive = true;
+    backend
+      .recommendCourses(c.key)
+      .then((list) => alive && setCourses(list))
+      .catch((e) => alive && setError(e instanceof Error ? e.message : String(e)));
+    return () => {
+      alive = false;
+    };
+  }, [backend, c.key]);
+
+  const start = async (k: Course) => {
+    try {
+      const now = new Date();
+      await saveEducation({
+        id: null,
+        institution: PROVIDER[k.provider] ?? k.provider,
+        course: k.title.slice(0, 160),
+        level: 'curso_livre',
+        status: 'cursando',
+        startDate: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`,
+        endDate: null,
+        description: k.url,
+        skills: [c.name],
+      });
+      setStarted((s) => new Set(s).add(k.id));
+      onStarted();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  return (
+    <View style={{ gap: 8 }}>
+      <Text style={styles.label}>Cursos recomendados</Text>
+      {!courses && !error && (
+        <View style={[styles.courses, { alignItems: 'center' }]}>
+          <ActivityIndicator color={colors.deepOceanLight} size="small" />
+          <Text style={[styles.cardText, { flex: 1, color: colors.deepOcean }]}>Procurando cursos que desenvolvem {c.name.toLowerCase()}…</Text>
+        </View>
+      )}
+      {error && <Text style={styles.error}>{error}</Text>}
+      {courses && courses.length === 0 && (
+        <View style={styles.courses}>
+          <MaterialCommunityIcons name="magnify-close" size={18} color={colors.deepOceanLight} />
+          <Text style={[styles.cardText, { flex: 1, color: colors.deepOcean }]}>
+            Ainda não achamos um curso confiável para esta competência. Pratique com uma meta, peça feedback ou converse com o Mentor.
+          </Text>
+        </View>
+      )}
+      {courses?.map((k) => {
+        const isStarted = started.has(k.id);
+        const meta = [PROVIDER[k.provider] ?? k.provider, fmtDuration(k.durationMin), k.free ? 'Gratuito' : null, k.certificate ? 'Com certificado' : null].filter(Boolean).join(' · ');
+        return (
+          <View key={`${k.provider}:${k.id}`} style={styles.course}>
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
+              <MaterialCommunityIcons name={k.provider === 'youtube' ? 'youtube' : k.certificate ? 'certificate' : 'play-box-multiple'} size={20} color={k.provider === 'youtube' ? '#DC2626' : colors.deepOceanLight} style={{ marginTop: 1 }} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.courseTitle}>{k.title}</Text>
+                <Text style={styles.compMeta}>{meta}</Text>
+              </View>
+              <Text style={styles.courseScore}>{k.score}%</Text>
+            </View>
+            {k.reason && <Text style={[styles.cardText, { fontSize: 13 }]}>{k.reason}</Text>}
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+              {k.url && (
+                <PressableScale onPress={() => WebBrowser.openBrowserAsync(k.url!)} accessibilityLabel={`Abrir ${k.title}`} style={styles.actionGhost}>
+                  <MaterialCommunityIcons name="open-in-new" size={15} color={colors.deepOcean} />
+                  <Text style={[styles.actionText, { color: colors.deepOcean }]}>Ver curso</Text>
+                </PressableScale>
+              )}
+              <PressableScale
+                haptic={!isStarted}
+                disabled={isStarted}
+                onPress={() => start(k)}
+                accessibilityLabel={isStarted ? 'Curso registrado' : `Comecei ${k.title}`}
+                style={[styles.action, isStarted && { backgroundColor: '#DCFCE7' }]}
+              >
+                <MaterialCommunityIcons name={isStarted ? 'check' : 'play'} size={15} color={isStarted ? colors.growthDark : colors.white} />
+                <Text style={[styles.actionText, isStarted && { color: colors.growthDark }]}>{isStarted ? 'Em "Estudando agora"' : 'Comecei este curso'}</Text>
+              </PressableScale>
+            </View>
+          </View>
+        );
+      })}
+      {courses && courses.length > 0 && <Text style={styles.noteText}>Só mostramos cursos com aderência de 70% ou mais a esta competência.</Text>}
+    </View>
+  );
+}
+
 function Stat({ value, label, color }: { value: number; label: string; color: string }) {
   return (
     <View style={styles.stat}>
@@ -280,6 +378,9 @@ const styles = StyleSheet.create({
   pillText: { fontFamily: fonts.bodySemi, fontSize: 11 },
   label: { fontFamily: fonts.headingSemi, fontSize: 13, color: colors.deepOcean },
   courses: { flexDirection: 'row', gap: 8, backgroundColor: '#E0ECF8', borderRadius: radius.lg, padding: 10 },
+  course: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: 12, gap: 8 },
+  courseTitle: { fontFamily: fonts.headingSemi, fontSize: 14, color: colors.deepOcean },
+  courseScore: { fontFamily: fonts.heading, fontSize: 14, color: colors.growthDark },
   action: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.growthDark, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 9 },
   actionGhost: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 9 },
   actionText: { fontFamily: fonts.headingSemi, fontSize: 13, color: colors.white },
