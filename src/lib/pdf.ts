@@ -179,13 +179,23 @@ export async function exportPdf(html: string, opts: { landscape?: boolean; title
     return;
   }
   const size = opts.landscape ? { width: 842, height: 595 } : { width: 595, height: 842 };
-  const { uri } = await Print.printToFileAsync({ html, ...size });
-  // O arquivo do expo-print fica numa pasta que o compartilhamento (Expo Go/Android) não pode ler:
-  // copiamos para o cache do app, com um nome legível, antes de compartilhar.
+  try {
+    await sharePdf(html, size, opts);
+  } catch {
+    // Plano B: a tela de impressão do sistema também deixa "Salvar como PDF".
+    await Print.printAsync({ html, orientation: opts.landscape ? Print.Orientation.landscape : Print.Orientation.portrait });
+  }
+}
+
+async function sharePdf(html: string, size: { width: number; height: number }, opts: { title: string; fileName?: string }) {
+  // O PDF vem em base64 e é gravado no cache do próprio app: no Expo Go, o arquivo que o
+  // expo-print cria fica numa pasta que nem o compartilhamento nem o FileSystem podem ler.
+  const { base64 } = await Print.printToFileAsync({ html, ...size, base64: true });
+  if (!base64) throw new Error('Não foi possível gerar o PDF.');
   const name = `${(opts.fileName ?? opts.title).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '') || 'documento'}.pdf`;
   const dest = new File(Paths.cache, name);
   if (dest.exists) dest.delete();
-  await new File(uri).copy(dest);
+  await dest.write(base64, { encoding: 'base64' });
   if (await Sharing.isAvailableAsync()) {
     await Sharing.shareAsync(dest.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: opts.title });
   }

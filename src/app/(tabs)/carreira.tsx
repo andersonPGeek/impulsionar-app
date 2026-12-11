@@ -74,8 +74,8 @@ export default function Carreira() {
     },
     {
       id: 'competencias',
-      title: 'Competências do cargo',
-      text: d?.competency.hasProfile ? `${d.competency.withEvidence} de ${d.competency.total} com evidência` : 'O que o cargo-meta exige',
+      title: 'Minhas competências',
+      text: d?.competency.hasProfile ? `${d.competency.withEvidence} de ${d.competency.total} com evidência` : 'Você x cargo-meta: o gap',
       icon: 'bullseye-arrow',
       color: colors.purple,
       bg: '#F3E8FF',

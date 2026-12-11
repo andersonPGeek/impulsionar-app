@@ -26,6 +26,12 @@ const STATUS: Record<CompetencyStatus, { label: string; color: string; bg: strin
   evidenciada: { label: 'Evidenciada', color: colors.growthDark, bg: '#DCFCE7' },
 };
 const IMPORTANCE = ['', 'Diferencial', 'Importante', 'Essencial'];
+const GROUPS: { status: CompetencyStatus; title: string; hint: string }[] = [
+  { status: 'sem_evidencia', title: 'Seu gap: ainda sem evidência', hint: 'O cargo pede e você ainda não mostrou. É aqui que a trilha vai te levar.' },
+  { status: 'em_desenvolvimento', title: 'Em desenvolvimento', hint: 'Você já tem evidência. Mais registros de tipos diferentes deixam a competência evidenciada.' },
+  { status: 'evidenciada', title: 'Evidenciadas', hint: 'Competências do cargo que você já mostrou com consistência.' },
+];
+const norm = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 
 /** Competências do cargo-meta (habilidades e comportamentos) e o gap até ele (F08). */
 export default function Competencias() {
@@ -37,12 +43,19 @@ export default function Competencias() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [skillCount, setSkillCount] = useState<Map<string, number>>(new Map());
 
   const load = useCallback(async () => {
     try {
-      const [m, s] = await Promise.all([backend.competencyMap(), backend.listSuggestions()]);
+      const [m, s, pf, jr] = await Promise.all([backend.competencyMap(), backend.listSuggestions(), backend.listPortfolio().catch(() => []), backend.listJournal().catch(() => [])]);
       setMap(m);
       setSuggestions(s);
+      const count = new Map<string, number>();
+      for (const k of [...pf.flatMap((i) => i.skills), ...jr.flatMap((j) => j.skills)]) {
+        const name = k.trim();
+        if (name) count.set(name, (count.get(name) ?? 0) + 1);
+      }
+      setSkillCount(count);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -114,12 +127,19 @@ export default function Competencias() {
   const withEvidence = comps.filter((c) => c.status !== 'sem_evidencia').length;
   const evidenced = comps.filter((c) => c.status === 'evidenciada').length;
   const pct = comps.length ? Math.round(((withEvidence + evidenced) / (comps.length * 2)) * 100) : 0;
+  const mySkills = [...skillCount.entries()]
+    .map(([name, count]) => ({
+      name,
+      count,
+      match: comps.some((c) => norm(c.name).includes(norm(name)) || norm(name).includes(norm(c.name)) || c.indicators.some((i) => norm(i).includes(norm(name)))),
+    }))
+    .sort((a, b) => Number(b.match) - Number(a.match) || b.count - a.count);
   const role = map?.profile?.roleLabel ?? map?.goal?.targetRole ?? map?.goal?.title ?? 'seu cargo-meta';
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.soft }}>
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}>
-        <ScreenHeader title="Competências do cargo" subtitle="O que o cargo-meta exige e o que você já mostrou na prática." />
+        <ScreenHeader title="Minhas competências" subtitle="O que o cargo-meta pede, o que você já mostrou e a diferença entre os dois." />
         <View style={styles.body}>
           {error && <Text style={styles.error}>{error}</Text>}
           {!map && <ActivityIndicator color={colors.growth} />}
@@ -154,8 +174,22 @@ export default function Competencias() {
                 <View style={styles.meter}>
                   <View style={[styles.meterFill, { width: `${pct}%` }]} />
                 </View>
+                <View style={styles.compare}>
+                  <View style={styles.compareBox}>
+                    <Text style={styles.compareNum}>{comps.length}</Text>
+                    <Text style={styles.compareLabel}>o cargo pede</Text>
+                  </View>
+                  <View style={styles.compareBox}>
+                    <Text style={[styles.compareNum, { color: colors.growthLight }]}>{withEvidence}</Text>
+                    <Text style={styles.compareLabel}>você já mostrou</Text>
+                  </View>
+                  <View style={styles.compareBox}>
+                    <Text style={[styles.compareNum, { color: colors.gold }]}>{comps.length - withEvidence}</Text>
+                    <Text style={styles.compareLabel}>seu gap</Text>
+                  </View>
+                </View>
                 <Text style={styles.heroText}>
-                  {withEvidence} de {comps.length} competências com evidência · {evidenced} evidenciada(s)
+                  {comps.filter((c) => c.kind === 'habilidade').length} habilidades técnicas e {comps.filter((c) => c.kind === 'comportamento').length} comportamentos · {evidenced} já evidenciada{evidenced === 1 ? '' : 's'}
                 </Text>
                 <Text style={styles.heroSmall}>
                   {map.profile.source === 'exemplo' ? 'Lista de exemplo (modo demonstração)' : 'Lista gerada por IA para este cargo'} · não é nota de proficiência
@@ -199,17 +233,39 @@ export default function Competencias() {
                 </View>
               )}
 
-              {(['habilidade', 'comportamento'] as const).map((kind) => (
-                <View key={kind} style={{ gap: 10 }}>
-                  <Text style={styles.section}>{kind === 'habilidade' ? 'Habilidades técnicas' : 'Comportamentos'}</Text>
-                  {comps
-                    .filter((c) => c.kind === kind)
-                    .sort((a, b) => b.importance - a.importance)
-                    .map((c) => (
+              {GROUPS.map((g) => {
+                const list = comps.filter((c) => c.status === g.status).sort((a, b) => b.importance - a.importance);
+                if (!list.length) return null;
+                return (
+                  <View key={g.status} style={{ gap: 10 }}>
+                    <Text style={styles.section}>
+                      {g.title} ({list.length})
+                    </Text>
+                    <Text style={styles.hint}>{g.hint}</Text>
+                    {list.map((c) => (
                       <CompetencyCard key={c.key} c={c} open={open === c.key} onToggle={() => setOpen(open === c.key ? null : c.key)} onRemove={remove} />
                     ))}
-                </View>
-              ))}
+                  </View>
+                );
+              })}
+
+              <View style={{ gap: 10 }}>
+                <Text style={styles.section}>Suas habilidades nos registros</Text>
+                <Text style={styles.hint}>O que você mesmo citou no diário e no portfólio. As marcadas em verde também aparecem no que o cargo pede.</Text>
+                {mySkills.length === 0 ? (
+                  <Text style={styles.text}>Ainda não há habilidades citadas. Ao registrar no diário ou no portfólio, preencha o campo de competências.</Text>
+                ) : (
+                  <View style={styles.chips}>
+                    {mySkills.map((k) => (
+                      <Text key={k.name} style={[styles.skill, k.match && styles.skillMatch]}>
+                        {k.match ? '✓ ' : ''}
+                        {k.name}
+                        {k.count > 1 ? ` ×${k.count}` : ''}
+                      </Text>
+                    ))}
+                  </View>
+                )}
+              </View>
 
               <Text style={styles.hint}>
                 Evidenciada = 3 ou mais evidências confirmadas, de pelo menos 2 tipos de registro e com uma prática (leitura sozinha mostra estudo, não domínio). Tudo continua autodeclarado até ter validação de outra pessoa.
@@ -241,7 +297,10 @@ function CompetencyCard({ c, open, onToggle, onRemove }: { c: Competency; open: 
     <View style={styles.card}>
       <PressableScale onPress={onToggle} accessibilityLabel={`${c.name}: ${st.label}`} accessibilityState={{ expanded: open }} style={{ gap: 8 }}>
         <View style={styles.rowBetween}>
-          <Text style={[styles.cardTitle, { flex: 1 }]}>{c.name}</Text>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={styles.kind}>{c.kind === 'habilidade' ? 'HABILIDADE TÉCNICA' : 'COMPORTAMENTO'}</Text>
+            <Text style={styles.cardTitle}>{c.name}</Text>
+          </View>
           <Text style={[styles.badge, { color: st.color, backgroundColor: st.bg }]}>{st.label}</Text>
         </View>
         <View style={styles.rowBetween}>
@@ -326,6 +385,14 @@ const styles = StyleSheet.create({
   pill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 99, backgroundColor: colors.soft },
   pillYes: { backgroundColor: colors.growthDark },
   pillText: { fontFamily: fonts.bodySemi, fontSize: 13, color: colors.deepOcean },
+  kind: { fontFamily: fonts.bodySemi, fontSize: 10, letterSpacing: 0.8, color: colors.muted },
+  compare: { flexDirection: 'row', gap: 8, marginTop: 4 },
+  compareBox: { flex: 1, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: radius.md, padding: 10, gap: 2 },
+  compareNum: { fontFamily: fonts.heading, fontSize: 22, color: colors.white },
+  compareLabel: { fontFamily: fonts.body, fontSize: 11, color: '#D6E4F2', lineHeight: 15 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  skill: { fontFamily: fonts.bodyMedium, fontSize: 12, color: colors.deepOcean, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 99, overflow: 'hidden' },
+  skillMatch: { backgroundColor: '#DCFCE7', borderColor: '#86EFAC', color: colors.growthDark },
   link: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6 },
   linkText: { fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.growthDark, flex: 1 },
 });
